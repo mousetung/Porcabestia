@@ -884,71 +884,20 @@
             if (!file) return;
             const reader = new FileReader();
             reader.onload = async () => {
-                const compressedBg = await compressImageDataUrl(String(reader.result || ''), 640, 0.72);
-                state.bgImageUrl = compressedBg || String(reader.result || '');
+                const rawUrl = String(reader.result || '');
+                let compressedBg = await compressImageDataUrl(rawUrl, 520, 0.65);
+                if (compressedBg && compressedBg.length > 140000) {
+                    compressedBg = await compressImageDataUrl(rawUrl, 360, 0.52);
+                }
+                state.bgImageUrl = compressedBg || rawUrl;
+                bgImageCache.delete(state.bgImageUrl);
                 commitActiveScenarioState(true);
                 drawCanvas();
+                broadcastRoomMessage({ type: 'BG_IMAGE_SYNC', bgImageUrl: state.bgImageUrl });
                 broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 showToast('Immagine di sfondo caricata e condivisa', 'success');
             };
             reader.readAsDataURL(file);
-        }
-
-        function exportAttFile() {
-            if (state.joinedViaRoomCode) return;
-            commitActiveScenarioState(true);
-            const payload = {
-                format: 'AETHERTABLE_ATT_V3',
-                exportedAt: new Date().toISOString(),
-                campaign: state.activeCampaign,
-                roomCode: state.roomCode,
-                scenarios: state.scenarios,
-                activeScenarioIndex: state.activeScenarioIndex,
-                participants: state.participants
-            };
-            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            const safeName = (state.activeCampaign || 'campagna').toLowerCase().replace(/[^a-z0-9]+/g, '_');
-            a.href = url;
-            a.download = `${safeName}.att`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-            showToast('File .ATT esportato', 'success');
-        }
-
-        function handleAttFileInput(event) {
-            const file = event.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-                try {
-                    const data = JSON.parse(String(reader.result || '{}'));
-                    if (!Array.isArray(data.scenarios) || data.scenarios.length === 0) {
-                        showToast('File .ATT non valido o privo di scenari', 'error');
-                        return;
-                    }
-                    state.activeCampaign = String(data.campaign || state.activeCampaign || 'Campagna');
-                    if (data.roomCode) state.roomCode = sanitizeRoomCode(data.roomCode) || state.roomCode;
-                    state.scenarios = data.scenarios.slice(0, MAX_SCENARIOS).map(cloneScenario);
-                    state.activeScenarioIndex = Math.min(Math.max(0, Number(data.activeScenarioIndex) || 0), state.scenarios.length - 1);
-                    if (Array.isArray(data.participants)) {
-                        state.participants = data.participants.slice(0, MAX_PLAYERS);
-                    }
-                    saveScenariosToStorage();
-                    savePreferences();
-                    updateLobbyRoomCodeDisplay();
-                    renderLobbyScenariosUI();
-                    const campInp = document.getElementById('campaignNameInput');
-                    if (campInp) campInp.value = state.activeCampaign;
-                    showToast(`Campagna "${state.activeCampaign}" caricata da .ATT`, 'success');
-                } catch (_) {
-                    showToast('Errore nella lettura del file .ATT', 'error');
-                }
-            };
-            reader.readAsText(file);
             event.target.value = '';
         }
 
@@ -1760,8 +1709,7 @@
             commitActiveScenarioState(false);
             const lightweightScenarios = state.scenarios.map(s => ({
                 ...s,
-                // Evita di bloccare i pacchetti WebRTC se lo sfondo è enorme: invia solo fino a 180KB
-                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length < 180000) ? s.bgImageUrl : ''
+                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length < 150000) ? s.bgImageUrl : ''
             }));
             return {
                 campaign: state.activeCampaign,
@@ -1775,6 +1723,21 @@
         function handleIncomingRoomMessage(msg, sourceConn = null) {
             if (!msg || msg.senderId === state.clientId) return;
             if (msg.roomCode && sanitizeRoomCode(msg.roomCode) !== sanitizeRoomCode(state.roomCode)) return;
+
+            if (msg.type === 'BG_IMAGE_SYNC') {
+                const nextBg = typeof msg.bgImageUrl === 'string' ? msg.bgImageUrl : '';
+                state.bgImageUrl = nextBg;
+                if (state.scenarios[state.activeScenarioIndex]) {
+                    state.scenarios[state.activeScenarioIndex].bgImageUrl = nextBg;
+                }
+                if (nextBg) {
+                    bgImageCache.delete(nextBg);
+                    getBgImage(nextBg);
+                }
+                commitActiveScenarioState(true);
+                drawCanvas();
+                return;
+            }
 
             if (msg.type === 'REQUEST_FULL_SYNC') {
                 if (state.role === 'DM' && !state.joinedViaRoomCode) {
@@ -1831,6 +1794,9 @@
                     });
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
                     loadScenarioInstance(nextIdx);
+                    if (state.bgImageUrl) {
+                        getBgImage(state.bgImageUrl);
+                    }
                     const heroToEnsure = myPendingHero || myCurrentHero;
                     if (heroToEnsure && !state.tokens.some(t => t.id === heroToEnsure.id)) {
                         const freePos = findFreeGridCell(heroToEnsure.col, heroToEnsure.row);
