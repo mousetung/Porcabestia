@@ -1282,14 +1282,42 @@
             return Boolean(myName && owner && myName === owner && token.kind === 'PC');
         }
 
+        function compressImageDataUrl(dataUrl, maxSize = 128, quality = 0.72) {
+            return new Promise((resolve) => {
+                if (!dataUrl) {
+                    resolve('');
+                    return;
+                }
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+                        const w = Math.max(1, Math.round((img.width || maxSize) * scale));
+                        const h = Math.max(1, Math.round((img.height || maxSize) * scale));
+                        const c = document.createElement('canvas');
+                        c.width = w;
+                        c.height = h;
+                        const ctx = c.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        resolve(c.toDataURL('image/jpeg', quality));
+                    } catch (_) {
+                        resolve('');
+                    }
+                };
+                img.onerror = () => resolve('');
+                img.src = dataUrl;
+            });
+        }
+
         function handleJoinHeroPhotoChange(event) {
             const file = event.target?.files?.[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = () => {
-                state.pendingJoinHeroPhotoUrl = String(reader.result || '');
+            reader.onload = async () => {
+                const compressed = await compressImageDataUrl(String(reader.result || ''), 128, 0.72);
+                state.pendingJoinHeroPhotoUrl = compressed;
                 const st = document.getElementById('joinHeroPhotoStatus');
-                if (st) st.textContent = `Foto caricata: ${file.name}`;
+                if (st) st.textContent = compressed ? `Foto pronta: ${file.name}` : 'Immagine non valida';
             };
             reader.readAsDataURL(file);
         }
@@ -1298,8 +1326,8 @@
             const file = event.target?.files?.[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = () => {
-                state.pendingModalHeroPhotoUrl = String(reader.result || '');
+            reader.onload = async () => {
+                state.pendingModalHeroPhotoUrl = await compressImageDataUrl(String(reader.result || ''), 128, 0.72);
             };
             reader.readAsDataURL(file);
         }
@@ -1591,7 +1619,7 @@
 
                     conn.on('data', (data) => {
                         if (data) {
-                            handleIncomingRoomMessage(data);
+                            handleIncomingRoomMessage(data, conn);
                             if (isHost) {
                                 relayToOtherPeers(data, conn.peer);
                             }
@@ -1648,10 +1676,10 @@
                     joinRetryInterval = setInterval(() => {
                         if (hostConnection && hostConnection.open && state.pendingPlayerJoinPayload) {
                             broadcastRoomMessage(state.pendingPlayerJoinPayload);
-                        } else {
+                        } else if (!state.pendingPlayerJoinPayload) {
                             clearInterval(joinRetryInterval);
                         }
-                    }, 2000);
+                    }, 1500);
                 }
             };
 
@@ -1729,18 +1757,50 @@
 
         function buildRoomSyncSnapshot() {
             commitActiveScenarioState(false);
+            const lightweightScenarios = state.scenarios.map(s => ({
+                ...s,
+                // Evita di bloccare i pacchetti WebRTC se lo sfondo è enorme: invia solo fino a 180KB
+                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length < 180000) ? s.bgImageUrl : ''
+            }));
             return {
                 campaign: state.activeCampaign,
-                scenarios: state.scenarios,
+                scenarios: lightweightScenarios,
                 activeScenarioIndex: state.activeScenarioIndex,
                 participants: state.participants,
                 chatMessages: state.chatMessages.slice(-80)
             };
         }
 
-        function handleIncomingRoomMessage(msg) {
+        function handleIncomingRoomMessage(msg, sourceConn = null) {
             if (!msg || msg.senderId === state.clientId) return;
             if (msg.roomCode && sanitizeRoomCode(msg.roomCode) !== sanitizeRoomCode(state.roomCode)) return;
+
+            if (msg.type === 'REQUEST_FULL_SYNC') {
+                if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                    const snap = {
+                        type: 'FULL_SYNC',
+                        payload: buildRoomSyncSnapshot(),
+                        senderId: state.clientId,
+                        roomCode: sanitizeRoomCode(state.roomCode),
+                        timestamp: Date.now()
+                    };
+                    if (sourceConn && sourceConn.open) {
+                        try { sourceConn.send(snap); } catch (_) {}
+                    } else {
+                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: snap.payload });
+                    }
+                }
+                return;
+            }
+
+            if (msg.type === 'JOIN_ACK' && msg.tokenId) {
+                if (state.pendingPlayerJoinPayload?.heroToken?.id === msg.tokenId) {
+                    state.pendingPlayerJoinPayload = null;
+                    clearInterval(joinRetryInterval);
+                    joinRetryInterval = null;
+                }
+                return;
+            }
 
             if (msg.type === 'FULL_SYNC' && msg.payload) {
                 if (msg.payload.campaign) {
@@ -1750,18 +1810,24 @@
                 }
                 if (Array.isArray(msg.payload.scenarios) && msg.payload.scenarios.length > 0) {
                     const myPendingHero = state.pendingPlayerJoinPayload?.heroToken;
+                    const myCurrentHero = getMyHeroToken();
                     state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS);
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
                     loadScenarioInstance(nextIdx);
-                    if (myPendingHero && !state.tokens.some(t => t.id === myPendingHero.id)) {
-                        state.tokens.push(myPendingHero);
-                        state.selectedTokenId = myPendingHero.id;
+                    const heroToEnsure = myPendingHero || myCurrentHero;
+                    if (heroToEnsure && !state.tokens.some(t => t.id === heroToEnsure.id)) {
+                        state.tokens.push(heroToEnsure);
+                        state.selectedTokenId = heroToEnsure.id;
                         commitActiveScenarioState(true);
                         updateSelectedTokenBar();
                         renderInitiativeList();
                         drawCanvas();
+                        broadcastRoomMessage({
+                            type: 'PLAYER_JOIN',
+                            participant: { id: state.clientId, name: state.localPlayerName, role: 'PLAYER', joinedViaCode: true },
+                            heroToken: heroToEnsure
+                        });
                     } else if (myPendingHero && state.tokens.some(t => t.id === myPendingHero.id)) {
-                        // Il DM ha confermato la presenza della pedina: interrompi il reinvio della posizione iniziale
                         state.pendingPlayerJoinPayload = null;
                         clearInterval(joinRetryInterval);
                         joinRetryInterval = null;
@@ -1792,16 +1858,19 @@
                     updateRosterCounters();
                 }
                 if (msg.heroToken) {
-                    const existingIdx = state.tokens.findIndex(t => t.id === msg.heroToken.id);
+                    const safeHero = {
+                        ...msg.heroToken,
+                        photoUrl: (msg.heroToken.photoUrl && msg.heroToken.photoUrl.length < 60000) ? msg.heroToken.photoUrl : ''
+                    };
+                    const existingIdx = state.tokens.findIndex(t => t.id === safeHero.id);
                     if (existingIdx < 0) {
-                        state.tokens.push(msg.heroToken);
+                        state.tokens.push(safeHero);
                         changed = true;
                     } else {
-                        // Mantieni le coordinate attuali (col, row) se la pedina è già stata spostata
                         const currentTok = state.tokens[existingIdx];
                         state.tokens[existingIdx] = {
                             ...currentTok,
-                            ...msg.heroToken,
+                            ...safeHero,
                             col: currentTok.col,
                             row: currentTok.row
                         };
@@ -1814,6 +1883,17 @@
                     if (changed && msg.participant?.name) {
                         showToast(`${msg.participant.name} è entrato nella stanza`, 'success');
                     }
+                    if (sourceConn && sourceConn.open && msg.heroToken?.id) {
+                        try {
+                            sourceConn.send({
+                                type: 'JOIN_ACK',
+                                tokenId: msg.heroToken.id,
+                                senderId: state.clientId,
+                                roomCode: sanitizeRoomCode(state.roomCode),
+                                timestamp: Date.now()
+                            });
+                        } catch (_) {}
+                    }
                     broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 }
             } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
@@ -1823,7 +1903,7 @@
                     tok.row = Number(msg.row);
                     commitActiveScenarioState(true);
                     drawCanvas();
-                } else if (state.role !== 'DM') {
+                } else {
                     broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
                 }
             } else if (msg.type === 'CHAT_MSG' && msg.message) {
