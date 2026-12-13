@@ -22,6 +22,10 @@
             font-family: 'Cinzel', serif;
         }
 
+        input, textarea, select {
+            user-select: text;
+        }
+
         ::-webkit-scrollbar {
             width: 6px;
             height: 6px;
@@ -1729,7 +1733,8 @@
                 campaign: state.activeCampaign,
                 scenarios: state.scenarios,
                 activeScenarioIndex: state.activeScenarioIndex,
-                participants: state.participants
+                participants: state.participants,
+                chatMessages: state.chatMessages.slice(-80)
             };
         }
 
@@ -1768,6 +1773,15 @@
                         ensurePlayerJoined(state.localPlayerName, true);
                     }
                     updateRosterCounters();
+                }
+                if (Array.isArray(msg.payload.chatMessages)) {
+                    msg.payload.chatMessages.forEach(m => {
+                        if (m && m.id && !state.chatMessages.some(existing => existing.id === m.id)) {
+                            state.chatMessages.push(m);
+                        }
+                    });
+                    state.chatMessages = state.chatMessages.slice(-80);
+                    renderChatAndDiceFeed();
                 }
             } else if (msg.type === 'PLAYER_JOIN') {
                 let changed = false;
@@ -1812,6 +1826,10 @@
                 } else if (state.role !== 'DM') {
                     broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
                 }
+            } else if (msg.type === 'CHAT_MSG' && msg.message) {
+                appendChatMessage(msg.message, false);
+            } else if (msg.type === 'DICE_ROLL' && msg.entry) {
+                appendDiceHistoryEntry(msg.entry, false);
             }
             return false;
         }
