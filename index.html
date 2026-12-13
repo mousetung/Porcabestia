@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AetherTable Porca Bestia — Tavolo Virtuale Completo</title>
+    <title>AetherTable VTT — Tavolo Virtuale Completo</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -976,26 +976,64 @@
         }
 
         function sendBgImageToAllPeers(bgUrl) {
-            const safeBgUrl = (typeof bgUrl === 'string' && bgUrl.length <= 95000) ? bgUrl : '';
-            const payload = {
-                type: 'BG_IMAGE_SYNC',
-                bgImageUrl: safeBgUrl,
-                senderId: state.clientId,
-                roomCode: sanitizeRoomCode(state.roomCode),
-                timestamp: Date.now()
-            };
-            try {
-                if (roomBroadcastChannel) roomBroadcastChannel.postMessage(payload);
-            } catch (_) {}
-            peerConnections.forEach((conn, peerId) => {
-                if (!conn || !conn.open) {
-                    if (conn && conn.open === false) peerConnections.delete(peerId);
-                    return;
+            const safeBgUrl = (typeof bgUrl === 'string' && bgUrl.length <= 260000) ? bgUrl : '';
+            const chunkSize = 14000;
+            const totalChunks = safeBgUrl ? Math.max(1, Math.ceil(safeBgUrl.length / chunkSize)) : 0;
+            const transferId = 'bg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const room = sanitizeRoomCode(state.roomCode);
+
+            const sendPayloadToAll = (payload) => {
+                try {
+                    if (roomBroadcastChannel) roomBroadcastChannel.postMessage(payload);
+                } catch (_) {}
+                if (hostConnection && hostConnection.open) {
+                    try { hostConnection.send(payload); } catch (_) {}
                 }
-                try { conn.send(payload); } catch (_) {}
-            });
-            if (hostConnection && hostConnection.open) {
-                try { hostConnection.send(payload); } catch (_) {}
+                peerConnections.forEach((conn, peerId) => {
+                    if (!conn || !conn.open) {
+                        if (conn && conn.open === false) peerConnections.delete(peerId);
+                        return;
+                    }
+                    try { conn.send(payload); } catch (_) {}
+                });
+            };
+
+            if (!safeBgUrl) {
+                sendPayloadToAll({
+                    type: 'BG_IMAGE_SYNC',
+                    bgImageUrl: '',
+                    senderId: state.clientId,
+                    roomCode: room,
+                    timestamp: Date.now()
+                });
+                return;
+            }
+
+            if (totalChunks === 1) {
+                sendPayloadToAll({
+                    type: 'BG_IMAGE_SYNC',
+                    bgImageUrl: safeBgUrl,
+                    senderId: state.clientId,
+                    roomCode: room,
+                    timestamp: Date.now()
+                });
+                return;
+            }
+
+            for (let i = 0; i < totalChunks; i++) {
+                const part = safeBgUrl.slice(i * chunkSize, (i + 1) * chunkSize);
+                setTimeout(() => {
+                    sendPayloadToAll({
+                        type: 'BG_CHUNK',
+                        transferId,
+                        index: i,
+                        total: totalChunks,
+                        chunk: part,
+                        senderId: state.clientId,
+                        roomCode: room,
+                        timestamp: Date.now()
+                    });
+                }, i * 18);
             }
         }
 
@@ -1775,7 +1813,7 @@
                     if (conn && conn.open === false) peerConnections.delete(peerId);
                     return;
                 }
-                if (isLightRealtimeMsg && conn.dataChannel && conn.dataChannel.bufferedAmount > 262144) {
+                if (!isLightRealtimeMsg && conn.dataChannel && conn.dataChannel.bufferedAmount > 786432) {
                     return;
                 }
                 try {
@@ -1787,43 +1825,49 @@
                 }
             });
         }
+        const incomingBgTransfers = new Map();
 
-        function buildRoomSyncSnapshot() {
+        function applyReceivedBgImage(nextBg) {
+            const safeBg = typeof nextBg === 'string' ? nextBg : '';
+            const prevBg = state.bgImageUrl;
+            if (prevBg && prevBg !== safeBg) {
+                bgImageCache.delete(prevBg);
+            }
+            state.bgImageUrl = safeBg;
+            if (state.scenarios[state.activeScenarioIndex]) {
+                state.scenarios[state.activeScenarioIndex].bgImageUrl = safeBg;
+            }
+            if (safeBg) {
+                bgImageCache.delete(safeBg);
+                getBgImage(safeBg);
+            }
             commitActiveScenarioState(false);
-            const lightweightScenarios = state.scenarios.map(s => ({
-                ...s,
-                bgImageUrl: ''
-            }));
-            return {
-                campaign: state.activeCampaign,
-                scenarios: lightweightScenarios,
-                activeScenarioIndex: state.activeScenarioIndex,
-                participants: state.participants,
-                chatMessages: state.chatMessages.slice(-80),
-                syncSeq: Date.now() + Math.random()
-            };
+            drawCanvas();
         }
 
         function handleIncomingRoomMessage(msg, sourceConn = null) {
             if (!msg || msg.senderId === state.clientId) return;
             if (msg.roomCode && sanitizeRoomCode(msg.roomCode) !== sanitizeRoomCode(state.roomCode)) return;
 
+            if (msg.type === 'BG_CHUNK' && msg.transferId && typeof msg.chunk === 'string') {
+                const total = Math.max(1, Number(msg.total) || 1);
+                const index = Math.max(0, Number(msg.index) || 0);
+                let bucket = incomingBgTransfers.get(msg.transferId);
+                if (!bucket) {
+                    bucket = { total, parts: new Array(total).fill('') };
+                    incomingBgTransfers.set(msg.transferId, bucket);
+                }
+                bucket.parts[index] = msg.chunk;
+                if (bucket.parts.every(p => typeof p === 'string' && p.length > 0)) {
+                    const fullImage = bucket.parts.join('');
+                    incomingBgTransfers.delete(msg.transferId);
+                    applyReceivedBgImage(fullImage);
+                }
+                return;
+            }
+
             if (msg.type === 'BG_IMAGE_SYNC') {
-                const nextBg = typeof msg.bgImageUrl === 'string' ? msg.bgImageUrl : '';
-                const prevBg = state.bgImageUrl;
-                if (prevBg && prevBg !== nextBg) {
-                    bgImageCache.delete(prevBg);
-                }
-                state.bgImageUrl = nextBg;
-                if (state.scenarios[state.activeScenarioIndex]) {
-                    state.scenarios[state.activeScenarioIndex].bgImageUrl = nextBg;
-                }
-                if (nextBg) {
-                    bgImageCache.delete(nextBg);
-                    getBgImage(nextBg);
-                }
-                commitActiveScenarioState(true);
-                drawCanvas();
+                applyReceivedBgImage(msg.bgImageUrl || '');
                 return;
             }
 
@@ -1992,24 +2036,14 @@
                 const targetRow = Math.max(0, Math.min(state.rows - 1, Number(msg.row) || 0));
                 const tok = state.tokens.find(t => t.id === msg.tokenId);
                 if (tok) {
-                    const isOccupiedByOther = state.tokens.some(other =>
-                        other.id !== tok.id && other.col === targetCol && other.row === targetRow
-                    );
-                    if (!isOccupiedByOther) {
-                        tok.col = targetCol;
-                        tok.row = targetRow;
-                    }
+                    tok.col = targetCol;
+                    tok.row = targetRow;
                 }
                 if (state.scenarios[state.activeScenarioIndex]) {
                     const scenTok = state.scenarios[state.activeScenarioIndex].tokens?.find(st => st.id === msg.tokenId);
                     if (scenTok) {
-                        const scenOccupied = (state.scenarios[state.activeScenarioIndex].tokens || []).some(other =>
-                            other.id !== scenTok.id && other.col === targetCol && other.row === targetRow
-                        );
-                        if (!scenOccupied) {
-                            scenTok.col = targetCol;
-                            scenTok.row = targetRow;
-                        }
+                        scenTok.col = targetCol;
+                        scenTok.row = targetRow;
                     }
                 }
                 if (tok) {
