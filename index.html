@@ -976,9 +976,10 @@
         }
 
         function sendBgImageToAllPeers(bgUrl) {
+            const safeBgUrl = (typeof bgUrl === 'string' && bgUrl.length <= 95000) ? bgUrl : '';
             const payload = {
                 type: 'BG_IMAGE_SYNC',
-                bgImageUrl: bgUrl || '',
+                bgImageUrl: safeBgUrl,
                 senderId: state.clientId,
                 roomCode: sanitizeRoomCode(state.roomCode),
                 timestamp: Date.now()
@@ -986,10 +987,12 @@
             try {
                 if (roomBroadcastChannel) roomBroadcastChannel.postMessage(payload);
             } catch (_) {}
-            peerConnections.forEach((conn) => {
-                if (conn && conn.open) {
-                    try { conn.send(payload); } catch (_) {}
+            peerConnections.forEach((conn, peerId) => {
+                if (!conn || !conn.open) {
+                    if (conn && conn.open === false) peerConnections.delete(peerId);
+                    return;
                 }
+                try { conn.send(payload); } catch (_) {}
             });
             if (hostConnection && hostConnection.open) {
                 try { hostConnection.send(payload); } catch (_) {}
@@ -1754,6 +1757,7 @@
 
         function broadcastRoomMessage(msg) {
             if (!msg || !state.roomCode) return;
+            const isLightRealtimeMsg = msg.type === 'TOKEN_MOVE' || msg.type === 'CHAT_MSG' || msg.type === 'DICE_ROLL';
             const envelope = {
                 ...msg,
                 senderId: state.clientId,
@@ -1768,13 +1772,18 @@
             }
             peerConnections.forEach((conn, peerId) => {
                 if (!conn || !conn.open) {
-                    peerConnections.delete(peerId);
+                    if (conn && conn.open === false) peerConnections.delete(peerId);
+                    return;
+                }
+                if (isLightRealtimeMsg && conn.dataChannel && conn.dataChannel.bufferedAmount > 262144) {
                     return;
                 }
                 try {
                     conn.send(envelope);
                 } catch (_) {
-                    peerConnections.delete(peerId);
+                    if (!isLightRealtimeMsg) {
+                        peerConnections.delete(peerId);
+                    }
                 }
             });
         }
@@ -1783,7 +1792,7 @@
             commitActiveScenarioState(false);
             const lightweightScenarios = state.scenarios.map(s => ({
                 ...s,
-                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length <= 120000) ? s.bgImageUrl : ''
+                bgImageUrl: ''
             }));
             return {
                 campaign: state.activeCampaign,
@@ -2004,7 +2013,7 @@
                     }
                 }
                 if (tok) {
-                    commitActiveScenarioState(true);
+                    commitActiveScenarioState(false);
                     drawCanvas();
                 } else {
                     broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
@@ -2566,9 +2575,6 @@
                         col: movedTok.col,
                         row: movedTok.row
                     });
-                    if (state.role === 'DM' && !state.joinedViaRoomCode) {
-                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-                    }
                 }
             }
             state.draggingTokenId = null;
@@ -2727,7 +2733,7 @@
                             state.pendingPlayerJoinPayload.heroToken.col = tok.col;
                             state.pendingPlayerJoinPayload.heroToken.row = tok.row;
                         }
-                        commitActiveScenarioState(true);
+                        commitActiveScenarioState(false);
                         drawCanvas();
                         broadcastRoomMessage({
                             type: 'TOKEN_MOVE',
