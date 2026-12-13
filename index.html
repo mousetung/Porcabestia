@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Porcabestia</title>
+    <title>AetherTable VTT</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -51,7 +51,7 @@
             touch-action: none;
         }
 
-        /* Finestra Chat & Registro Dadi fluttuante/ancorata a sinistra */
+        /* Finestra Chat & Registro Dadi fluttuante a sinistra */
         #chatFloatingBox {
             position: fixed;
             left: 68px;
@@ -143,7 +143,7 @@
         </header>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
-            <!-- Colonna Sinistra: Avvio Master & Gestione Scenari (Max 15) -->
+            <!-- Colonna Sinistra: Avvio Master & Gestione Scenari -->
             <div class="lg:col-span-7 flex flex-col gap-5 rounded-2xl bg-slate-900/75 border border-slate-800 p-5 shadow-xl">
                 <div class="flex items-center justify-between">
                     <h2 class="font-fantasy text-lg font-bold text-amber-300 flex items-center gap-2">
@@ -175,7 +175,7 @@
                         <i class="fa-solid fa-map-location-dot text-amber-400"></i>Crea Nuovo Scenario Indipendente (Max 15)
                     </h3>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <input id="newScenarioNameInput" type="text" placeholder="Nome nuovo scenario..." class="sm:col-span-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
+                        <input id="newScenarioNameInput" type="text" placeholder="Nome nuovo scenario..." class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
                         <select id="newScenarioThemeSelect" class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
                             <option value="dungeon">Sotterraneo</option>
                             <option value="tavern">Locanda</option>
@@ -192,13 +192,13 @@
                     </button>
                 </div>
 
-                <!-- Lista Scenari (Rinomina / Elimina) -->
+                <!-- Lista Scenari -->
                 <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
                     <div id="scenarioListContainer" class="space-y-2"></div>
                 </div>
             </div>
 
-            <!-- Colonna Destra: Entra come Giocatore Umano con Codice Stanza (Max 10 Giocatori) -->
+            <!-- Colonna Destra: Entra come Giocatore -->
             <div class="lg:col-span-5 flex flex-col justify-between gap-4 rounded-2xl bg-slate-900/75 border border-slate-800 p-5 shadow-xl">
                 <div class="space-y-4">
                     <div class="flex items-center justify-between">
@@ -211,7 +211,7 @@
                     </div>
 
                     <p class="text-xs text-slate-400 leading-relaxed">
-                        Inserisci il <strong class="text-amber-300">Codice Stanza</strong> a 6 caratteri del Dungeon Master, crea la tua pedina Eroe e sposta <strong class="text-emerald-300">solo la tua pedina</strong> in partita. I giocatori entrati tramite codice non possono accedere alla modalità Master.
+                        Inserisci il <strong class="text-amber-300">Codice Stanza</strong> a 6 caratteri del Dungeon Master, crea la tua pedina Eroe e sposta <strong class="text-emerald-300">solo la tua pedina</strong> in partita.
                     </p>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -279,17 +279,21 @@
                 </div>
             </div>
 
-            <!-- Selettore Scenario Indipendente -->
+            <!-- Selettore Scenario Indipendente (Solo DM) -->
             <div id="activeMapSelectorContainer" class="flex items-center gap-2 shrink-0">
                 <span class="hidden md:inline text-xs text-slate-400"><i class="fa-solid fa-map mr-1 text-amber-400"></i>Scenario:</span>
                 <select id="activeMapSelector" onchange="switchActiveScenario(Number(this.value))" class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-2.5 py-1.5 text-xs font-medium text-white max-w-[180px] sm:max-w-[230px]"></select>
             </div>
 
-            <!-- Controlli Ruolo, Pedina Personale, Posti e Salvataggio -->
+            <!-- Controlli Ruolo, Modalità Editor, Pedina Personale e Salvataggio -->
             <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <span id="rosterCounterBadge" class="hidden xl:inline-flex items-center rounded-xl bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-sky-300">
                     Giocatori: 0/10
                 </span>
+
+                <button type="button" id="editorModeToggleButton" onclick="toggleEditorMode()" class="hidden rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition" title="Attiva o disattiva la modalità Editor mappa e immagini">
+                    <i class="fa-solid fa-pen-ruler mr-1"></i><span id="editorModeLabel">Modalità Editor</span>
+                </button>
 
                 <button type="button" onclick="openPlayerHeroModal()" class="rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-2.5 py-1.5 text-xs font-semibold text-sky-200 transition">
                     <i class="fa-solid fa-user-astronaut mr-1"></i>La Mia Pedina
@@ -309,14 +313,13 @@
             </div>
         </header>
 
-        <!-- Corpo Principale: Toolbar Sinistra + Canvas Centrale + Pannello Destro -->
+        <!-- Corpo Principale -->
         <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
             <!-- Toolbar Strumenti -->
             <aside id="leftToolbar" class="bg-slate-900/90 border-b lg:border-b-0 lg:border-r border-slate-800 p-2 flex lg:flex-col items-center gap-1.5 overflow-x-auto lg:overflow-y-auto shrink-0"></aside>
 
-            <!-- Chat & Registro Dadi a Sinistra (Spodtabile e Ridimensionabile con il Mouse) -->
+            <!-- Chat & Registro Dadi -->
             <div id="chatFloatingBox" class="rounded-2xl bg-slate-950/95 border border-emerald-500/35 shadow-2xl backdrop-blur flex flex-col">
-                <!-- Levetta trasparenza sul fianco sinistro esterno della chat -->
                 <div id="chatSideOpacityStrip" class="rounded-l-xl bg-slate-900/95 border border-r-0 border-emerald-500/35 py-2 flex flex-col items-center justify-between shadow-lg" title="Trasparenza finestra chat">
                     <i class="fa-solid fa-eye text-[10px] text-emerald-400"></i>
                     <input id="chatOpacitySlider" type="range" min="15" max="100" value="95" oninput="setChatBoxOpacity(this.value)" class="accent-emerald-400 flex-1 my-1">
@@ -345,11 +348,11 @@
                 </div>
             </div>
 
-            <!-- Area Centrale: Mappa Canvas + Zoom + Pedina Selezionata -->
+            <!-- Area Centrale: Mappa Canvas -->
             <main class="relative flex-1 bg-[#060911] overflow-hidden flex flex-col min-h-[300px]">
                 <canvas id="vttCanvas" class="flex-1 w-full h-full cursor-grab active:cursor-grabbing"></canvas>
 
-                <!-- Controlli Zoom in basso a sinistra -->
+                <!-- Controlli Zoom -->
                 <div class="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur">
                     <button type="button" onclick="changeZoom(-0.15)" class="px-1.5 py-0.5 text-slate-300 hover:text-amber-300" title="Riduci zoom">
                         <i class="fa-solid fa-minus"></i>
@@ -363,7 +366,7 @@
                     </button>
                 </div>
 
-                <!-- Barra Pedina Selezionata in alto al centro -->
+                <!-- Barra Pedina Selezionata -->
                 <div id="selectedTokenBar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 rounded-2xl bg-slate-900/95 border border-amber-500/40 px-3.5 py-2 text-xs shadow-xl backdrop-blur">
                     <span id="selTokenName" class="font-bold text-amber-300">Pedina</span>
                     <span class="text-slate-400">PF:</span>
@@ -379,14 +382,13 @@
                 </div>
             </main>
 
-            <!-- Pannello Destro (Menu a Tendina) -->
+            <!-- Pannello Destro -->
             <aside class="w-full lg:w-80 xl:w-96 shrink-0 bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col max-h-[55vh] lg:max-h-none overflow-hidden">
-                <!-- Sezioni a Tendina -->
                 <div class="flex-1 p-3.5 space-y-2.5 overflow-y-auto">
-                    <!-- Tendina 1: Controlli Master (Griglia, Sfondo, Pedine/Mostri) -->
-                    <details id="dmControlsPanel" open class="group rounded-xl bg-slate-950/85 border border-slate-800">
+                    <!-- Modalità Editor (Visibile al DM solo quando è attiva la Modalità Editor) -->
+                    <details id="dmControlsPanel" open class="hidden group rounded-xl bg-slate-950/85 border border-amber-500/35">
                         <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-400 select-none">
-                            <span><i class="fa-solid fa-crown mr-1.5"></i>Controlli Master</span>
+                            <span><i class="fa-solid fa-pen-ruler mr-1.5"></i>Editor Mappa & Immagini</span>
                             <i class="fa-solid fa-chevron-down text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
                         </summary>
                         <div class="px-3 pb-3 pt-1 space-y-3 border-t border-slate-800/70">
@@ -451,7 +453,7 @@
                         </div>
                     </details>
 
-                    <!-- Tendina 2: Giocatori al Tavolo -->
+                    <!-- Giocatori al Tavolo -->
                     <details class="group rounded-xl bg-slate-950/85 border border-slate-800">
                         <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-sky-300 select-none">
                             <span><i class="fa-solid fa-users mr-1.5"></i>Giocatori al Tavolo</span>
@@ -465,7 +467,7 @@
                         </div>
                     </details>
 
-                    <!-- Tendina 3: Iniziativa / Turni -->
+                    <!-- Iniziativa / Turni -->
                     <details class="group rounded-xl bg-slate-950/85 border border-slate-800">
                         <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-300 select-none">
                             <span><i class="fa-solid fa-hourglass-half mr-1.5"></i>Iniziativa (Round <span id="roundNumberBadge">1</span>)</span>
@@ -479,7 +481,7 @@
                         </div>
                     </details>
 
-                    <!-- Tendina 4: Lanciatore Dadi -->
+                    <!-- Lanciatore Dadi -->
                     <details open class="group rounded-xl bg-slate-950/85 border border-slate-800">
                         <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-400 select-none">
                             <span><i class="fa-solid fa-dice-d20 mr-1.5"></i>Lancia Dadi</span>
@@ -516,7 +518,7 @@
         </div>
     </section>
 
-    <!-- Modale Creazione / Modifica Pedina Personale del Giocatore -->
+    <!-- Modale Pedina Personale del Giocatore -->
     <div id="playerHeroModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4 shadow-2xl">
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -562,106 +564,12 @@
     </div>
 
     <script>
-        /* ==================== COSTANTI & NOTIFICHE ==================== */
+        /* ==================== COSTANTI & STATO GLOBALE ==================== */
         const MAX_PLAYERS = 10;
         const MAX_SCENARIOS = 15;
-        const STORAGE_KEY_PREFS = 'aethertable_vtt_prefs_v3';
-        const STORAGE_KEY_SCENARIOS = 'aethertable_vtt_scenarios_v3';
+        const STORAGE_KEY_PREFS = 'aethertable_vtt_prefs_v4';
+        const STORAGE_KEY_SCENARIOS = 'aethertable_vtt_scenarios_v4';
 
-        const state = {
-            clientId: 'client_' + Math.random().toString(36).slice(2, 10),
-            roomCode: generateShortRoomCode(),
-            activeCampaign: 'Cronache di Aether',
-            scenarios: [],
-            activeScenarioIndex: 0,
-            role: 'DM',
-            joinedViaRoomCode: false,
-            localPlayerName: 'Dungeon Master',
-            participants: [],
-            cols: 24,
-            rows: 18,
-            bgColor: '#111827',
-            bgImageUrl: '',
-            tokens: [],
-            walls: [],
-            round: 1,
-            turnIndex: 0,
-            activeTool: 'select',
-            selectedTokenId: null,
-            clipboardToken: null,
-            draggingTokenId: null,
-            dragLastCol: 0,
-            dragLastRow: 0,
-            panningCanvas: false,
-            panStartX: 0,
-            panStartY: 0,
-            panX: 0,
-            panY: 0,
-            zoom: 1,
-            drawingWallStart: null,
-            drawingWallCurrent: null,
-            diceRollMode: 'normal',
-            diceHistory: [],
-            chatMessages: [],
-            pendingJoinHeroPhotoUrl: '',
-            pendingModalHeroPhotoUrl: '',
-            pendingPlayerJoinPayload: null
-        };
-        state.scenarios = createDefaultScenarios();
-        window.state = state;
-
-        const bgImageCache = new Map();
-        let peerInstance = null;
-        const peerConnections = new Map();
-        let hostConnection = null;
-        let roomBroadcastChannel = null;
-        let joinRetryInterval = null;
-
-        function updateNetworkStatus(text, statusType = 'connecting') {
-            const badge = document.getElementById('networkStatusBadge');
-            const dot = document.getElementById('networkStatusDot');
-            const label = document.getElementById('networkStatusText');
-            if (label) label.textContent = text;
-            if (dot) {
-                dot.className = 'h-1.5 w-1.5 rounded-full ' + (
-                    statusType === 'online' ? 'bg-emerald-400' :
-                    statusType === 'error' ? 'bg-rose-400' :
-                    'bg-amber-400'
-                );
-            }
-            if (badge) {
-                badge.className = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + (
-                    statusType === 'online' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' :
-                    statusType === 'error' ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' :
-                    'bg-slate-800 border-slate-700 text-slate-300'
-                );
-            }
-        }
-
-        let toastTimeout = null;
-        function showToast(message, type = 'info') {
-            window.lastToastMessage = message;
-            const banner = document.getElementById('toastBanner');
-            const msgEl = document.getElementById('toastMessage');
-            const iconEl = document.getElementById('toastIcon');
-            if (!banner || !msgEl || !iconEl) return;
-
-            msgEl.textContent = message;
-            iconEl.className = 'fa-solid ' + (
-                type === 'error' ? 'fa-circle-exclamation text-rose-400' :
-                type === 'success' ? 'fa-circle-check text-emerald-400' :
-                'fa-circle-info text-amber-400'
-            );
-
-            banner.classList.remove('hidden');
-            clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => {
-                banner.classList.add('hidden');
-            }, 3200);
-        }
-        window.showToast = showToast;
-
-        /* ==================== CODICE STANZA (MAX 6 CARATTERI) ==================== */
         function generateShortRoomCode() {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             let code = '';
@@ -675,44 +583,6 @@
             return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
         }
 
-        function updateLobbyRoomCodeDisplay() {
-            const badge = document.getElementById('lobbyRoomCodeBadge');
-            if (badge) badge.textContent = state.roomCode || '------';
-        }
-
-        function copyLobbyRoomCode() {
-            copyTextToClipboard(state.roomCode, 'Codice stanza copiato');
-        }
-
-        function copyActiveRoomCode() {
-            copyTextToClipboard(state.roomCode, 'Codice stanza copiato');
-        }
-
-        function regenerateLobbyRoomCode() {
-            state.roomCode = generateShortRoomCode();
-            updateLobbyRoomCodeDisplay();
-            savePreferences();
-            showToast(`Nuovo codice stanza generato: ${state.roomCode}`, 'info');
-        }
-
-        function copyTextToClipboard(text, successMsg) {
-            if (!text) return;
-            try {
-                const ta = document.createElement('textarea');
-                ta.value = text;
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-                showToast(`${successMsg}: ${text}`, 'success');
-            } catch (_) {
-                showToast(`Codice: ${text}`, 'info');
-            }
-        }
-
-        /* ==================== SCENARI INDIPENDENTI (MAX 15) ==================== */
         function createDefaultScenarios() {
             return [
                 {
@@ -773,17 +643,709 @@
             ];
         }
 
-        function cloneScenario(scen) {
-            return JSON.parse(JSON.stringify(scen));
+        const state = {
+            clientId: 'client_' + Math.random().toString(36).slice(2, 10),
+            roomCode: generateShortRoomCode(),
+            activeCampaign: 'Cronache di Aether',
+            scenarios: createDefaultScenarios(),
+            activeScenarioIndex: 0,
+            role: 'DM',
+            editorMode: false,
+            joinedViaRoomCode: false,
+            localPlayerName: 'Dungeon Master',
+            participants: [],
+            cols: 24,
+            rows: 18,
+            bgColor: '#111827',
+            bgImageUrl: '',
+            tokens: [],
+            walls: [],
+            round: 1,
+            turnIndex: 0,
+            activeTool: 'select',
+            selectedTokenId: null,
+            clipboardToken: null,
+            draggingTokenId: null,
+            dragLastCol: 0,
+            dragLastRow: 0,
+            panningCanvas: false,
+            panStartX: 0,
+            panStartY: 0,
+            panX: 0,
+            panY: 0,
+            zoom: 1,
+            drawingWallStart: null,
+            drawingWallCurrent: null,
+            diceRollMode: 'normal',
+            diceHistory: [],
+            chatMessages: [],
+            pendingJoinHeroPhotoUrl: '',
+            pendingModalHeroPhotoUrl: '',
+            pendingPlayerJoinPayload: null
+        };
+        window.state = state;
+
+        const bgImageCache = new Map();
+        const incomingBgTransfers = new Map();
+        let peerInstance = null;
+        const peerConnections = new Map();
+        let hostConnection = null;
+        let roomBroadcastChannel = null;
+        let joinRetryInterval = null;
+        let toastTimeout = null;
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
         }
 
+        function getRoleLabel(role) {
+            return role === 'DM' ? 'Dungeon Master' : 'Giocatore';
+        }
+
+        function showToast(message, type = 'info') {
+            const banner = document.getElementById('toastBanner');
+            const msgEl = document.getElementById('toastMessage');
+            const iconEl = document.getElementById('toastIcon');
+            if (!banner || !msgEl || !iconEl) return;
+
+            msgEl.textContent = message;
+            iconEl.className = 'fa-solid ' + (
+                type === 'error' ? 'fa-circle-exclamation text-rose-400' :
+                type === 'success' ? 'fa-circle-check text-emerald-400' :
+                'fa-circle-info text-amber-400'
+            );
+
+            banner.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 3200);
+        }
+
+        function updateNetworkStatus(text, statusType = 'connecting') {
+            const badge = document.getElementById('networkStatusBadge');
+            const dot = document.getElementById('networkStatusDot');
+            const label = document.getElementById('networkStatusText');
+            if (label) label.textContent = text;
+            if (dot) {
+                dot.className = 'h-1.5 w-1.5 rounded-full ' + (
+                    statusType === 'online' ? 'bg-emerald-400' :
+                    statusType === 'error' ? 'bg-rose-400' :
+                    'bg-amber-400'
+                );
+            }
+            if (badge) {
+                badge.className = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + (
+                    statusType === 'online' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' :
+                    statusType === 'error' ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' :
+                    'bg-slate-800 border-slate-700 text-slate-300'
+                );
+            }
+        }
+
+        /* ==================== IMMAGINI & COMPRESSIONE ==================== */
+        function getBgImage(src) {
+            if (!src || typeof src !== 'string') return null;
+            const cached = bgImageCache.get(src);
+            if (cached) {
+                if (cached.complete && cached.naturalWidth > 0) return cached;
+                return null;
+            }
+            const img = new Image();
+            img.onload = () => {
+                bgImageCache.set(src, img);
+                drawCanvas();
+            };
+            img.onerror = () => {
+                bgImageCache.delete(src);
+            };
+            img.src = src;
+            bgImageCache.set(src, img);
+            return null;
+        }
+
+        function compressImageDataUrl(dataUrl, maxDim = 960, quality = 0.72) {
+            return new Promise((resolve) => {
+                if (!dataUrl || typeof dataUrl !== 'string') {
+                    resolve('');
+                    return;
+                }
+                const img = new Image();
+                img.onload = () => {
+                    let w = img.naturalWidth || img.width || 600;
+                    let h = img.naturalHeight || img.height || 400;
+                    if (w > maxDim || h > maxDim) {
+                        const scale = Math.min(maxDim / w, maxDim / h);
+                        w = Math.max(1, Math.round(w * scale));
+                        h = Math.max(1, Math.round(h * scale));
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) {
+                        resolve(dataUrl);
+                        return;
+                    }
+                    ctx.drawImage(img, 0, 0, w, h);
+                    let out = canvas.toDataURL('image/jpeg', quality);
+                    if (out.length > 260000) {
+                        out = canvas.toDataURL('image/jpeg', 0.52);
+                    }
+                    resolve(out);
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
+        function readFileAsDataUrl(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        /* ==================== GIOCATORI, PROPRIETÀ PEDINE & GRIGLIA ==================== */
+        function getPlayerCount() {
+            return state.participants.filter(p => p.role === 'PLAYER').length;
+        }
+
+        function ensurePlayerJoined(name, joinedViaCode = true) {
+            const cleanName = String(name || '').trim().slice(0, 32);
+            if (!cleanName) {
+                return { ok: false, reason: 'Nome giocatore non valido' };
+            }
+            const existing = state.participants.find(
+                p => p.role === 'PLAYER' && p.name.toLowerCase() === cleanName.toLowerCase()
+            );
+            if (existing) {
+                existing.joinedViaCode = existing.joinedViaCode || joinedViaCode;
+                return { ok: true, participant: existing };
+            }
+            if (getPlayerCount() >= MAX_PLAYERS) {
+                return { ok: false, reason: `Limite massimo di ${MAX_PLAYERS} giocatori raggiunto nella stanza` };
+            }
+            const participant = {
+                id: 'pl_' + Math.random().toString(36).slice(2, 9),
+                name: cleanName,
+                role: 'PLAYER',
+                joinedViaCode: Boolean(joinedViaCode)
+            };
+            state.participants.push(participant);
+            updateRosterCounters();
+            return { ok: true, participant };
+        }
+
+        function updateRosterCounters() {
+            const count = getPlayerCount();
+            const badge = document.getElementById('rosterCounterBadge');
+            const panelCount = document.getElementById('panelPlayerCount');
+            const listEl = document.getElementById('participantsList');
+
+            if (badge) badge.textContent = `Giocatori: ${count}/${MAX_PLAYERS}`;
+            if (panelCount) panelCount.textContent = `${count} / ${MAX_PLAYERS}`;
+            if (listEl) {
+                listEl.innerHTML = '';
+                if (state.participants.length === 0) {
+                    listEl.innerHTML = '<div class="text-[11px] text-slate-500">Nessun giocatore collegato.</div>';
+                } else {
+                    state.participants.forEach(p => {
+                        const row = document.createElement('div');
+                        row.className = 'flex items-center justify-between rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1 text-xs';
+                        row.innerHTML = `
+                            <span class="font-medium text-sky-200 truncate">${escapeHtml(p.name)}</span>
+                            <span class="text-[10px] text-slate-400">Giocatore</span>
+                        `;
+                        listEl.appendChild(row);
+                    });
+                }
+            }
+            populateOwnerSelects();
+        }
+
+        function populateOwnerSelects() {
+            const sel = document.getElementById('newTokenOwnerSelect');
+            if (!sel) return;
+            const prev = sel.value;
+            sel.innerHTML = '<option value="">Nessun giocatore (Solo DM)</option>';
+            state.participants.forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.name;
+                opt.textContent = p.name;
+                sel.appendChild(opt);
+            });
+            if (prev && [...sel.options].some(o => o.value === prev)) {
+                sel.value = prev;
+            }
+        }
+
+        function canControlToken(token) {
+            if (!token) return false;
+            if (state.role === 'DM' && !state.joinedViaRoomCode) return true;
+            const myName = String(state.localPlayerName || '').trim().toLowerCase();
+            if (!myName) return false;
+            return String(token.ownerName || '').trim().toLowerCase() === myName;
+        }
+
+        function getMyHeroToken() {
+            const myName = String(state.localPlayerName || '').trim().toLowerCase();
+            if (!myName) return null;
+            return state.tokens.find(
+                t => t.kind === 'PC' && String(t.ownerName || '').trim().toLowerCase() === myName
+            ) || null;
+        }
+
+        function findFreeGridCell(startCol, startRow) {
+            const occupied = new Set(state.tokens.map(t => `${t.col},${t.row}`));
+            const c0 = Math.min(Math.max(0, Number(startCol) || 0), state.cols - 1);
+            const r0 = Math.min(Math.max(0, Number(startRow) || 0), state.rows - 1);
+            if (!occupied.has(`${c0},${r0}`)) return { col: c0, row: r0 };
+
+            for (let radius = 1; radius < Math.max(state.cols, state.rows); radius++) {
+                for (let dr = -radius; dr <= radius; dr++) {
+                    for (let dc = -radius; dc <= radius; dc++) {
+                        const c = c0 + dc;
+                        const r = r0 + dr;
+                        if (c >= 0 && c < state.cols && r >= 0 && r < state.rows) {
+                            if (!occupied.has(`${c},${r}`)) return { col: c, row: r };
+                        }
+                    }
+                }
+            }
+            return { col: 0, row: 0 };
+        }
+
+        /* ==================== MODALE PEDINA PERSONALE ==================== */
+        function openPlayerHeroModal() {
+            const modal = document.getElementById('playerHeroModal');
+            if (!modal) return;
+            const hero = getMyHeroToken();
+            document.getElementById('modalHeroNameInput').value = hero ? hero.name : (state.localPlayerName || 'Eroe');
+            document.getElementById('modalHeroShapeSelect').value = hero ? (hero.shape || 'circle') : 'circle';
+            document.getElementById('modalHeroColorInput').value = hero ? (hero.color || '#38bdf8') : '#38bdf8';
+            state.pendingModalHeroPhotoUrl = hero ? (hero.photoUrl || '') : '';
+            const fileInp = document.getElementById('modalHeroPhotoInput');
+            if (fileInp) fileInp.value = '';
+            modal.classList.remove('hidden');
+        }
+
+        function closePlayerHeroModal() {
+            document.getElementById('playerHeroModal')?.classList.add('hidden');
+        }
+
+        async function handleJoinHeroPhotoChange(event) {
+            const file = event?.target?.files?.[0];
+            const statusEl = document.getElementById('joinHeroPhotoStatus');
+            if (!file) {
+                state.pendingJoinHeroPhotoUrl = '';
+                if (statusEl) statusEl.textContent = 'Nessuna foto caricata (verranno usate le iniziali).';
+                return;
+            }
+            try {
+                const raw = await readFileAsDataUrl(file);
+                state.pendingJoinHeroPhotoUrl = await compressImageDataUrl(raw, 240, 0.72);
+                if (statusEl) statusEl.textContent = `Foto pronta: ${file.name}`;
+            } catch (_) {
+                state.pendingJoinHeroPhotoUrl = '';
+                if (statusEl) statusEl.textContent = 'Errore nel caricamento della foto.';
+            }
+        }
+
+        async function handleModalHeroPhotoChange(event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            try {
+                const raw = await readFileAsDataUrl(file);
+                state.pendingModalHeroPhotoUrl = await compressImageDataUrl(raw, 240, 0.72);
+            } catch (_) {}
+        }
+
+        function saveMyHeroToken() {
+            const nameVal = (document.getElementById('modalHeroNameInput')?.value || '').trim() || 'Eroe';
+            const shapeVal = document.getElementById('modalHeroShapeSelect')?.value || 'circle';
+            const colorVal = document.getElementById('modalHeroColorInput')?.value || '#38bdf8';
+            const ownerLabel = state.localPlayerName || 'Giocatore';
+
+            let hero = getMyHeroToken();
+            if (!hero) {
+                const pos = findFreeGridCell(2, 2);
+                hero = {
+                    id: 'tok_' + state.clientId + '_' + Date.now().toString(36),
+                    name: nameVal,
+                    kind: 'PC',
+                    ownerName: ownerLabel,
+                    shape: shapeVal,
+                    color: colorVal,
+                    hp: 25,
+                    maxHp: 25,
+                    col: pos.col,
+                    row: pos.row,
+                    photoUrl: state.pendingModalHeroPhotoUrl || ''
+                };
+                state.tokens.push(hero);
+            } else {
+                hero.name = nameVal;
+                hero.shape = shapeVal;
+                hero.color = colorVal;
+                if (state.pendingModalHeroPhotoUrl) hero.photoUrl = state.pendingModalHeroPhotoUrl;
+            }
+
+            state.selectedTokenId = hero.id;
+            commitActiveScenarioState(true);
+            closePlayerHeroModal();
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast('Pedina Eroe salvata', 'success');
+        }
+
+        /* ==================== GESTIONE SCENARI & LOBBY ==================== */
+        function renderLobbyScenariosUI() {
+            const countBadge = document.getElementById('scenarioCountBadge');
+            const lobbySelect = document.getElementById('lobbyScenarioSelect');
+            const listContainer = document.getElementById('scenarioListContainer');
+
+            if (countBadge) {
+                countBadge.textContent = `${state.scenarios.length} / ${MAX_SCENARIOS} Scenari`;
+            }
+
+            if (lobbySelect) {
+                const curId = state.scenarios[state.activeScenarioIndex]?.id;
+                lobbySelect.innerHTML = '';
+                state.scenarios.forEach((s, idx) => {
+                    const opt = document.createElement('option');
+                    opt.value = s.id;
+                    opt.textContent = `${s.name} (${s.cols}×${s.rows})`;
+                    if (s.id === curId || idx === state.activeScenarioIndex) opt.selected = true;
+                    lobbySelect.appendChild(opt);
+                });
+            }
+
+            if (listContainer) {
+                listContainer.innerHTML = '';
+                state.scenarios.forEach((s, idx) => {
+                    const row = document.createElement('div');
+                    row.className = 'flex items-center justify-between gap-2 rounded-xl bg-slate-950/80 border border-slate-800 px-3 py-2 text-xs';
+                    row.innerHTML = `
+                        <div class="truncate">
+                            <span class="font-semibold text-slate-200">${escapeHtml(s.name)}</span>
+                            <span class="ml-2 text-[11px] text-slate-400">${s.cols}×${s.rows} • ${s.tokens?.length || 0} pedine</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="renameScenario(${idx})" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-slate-300" title="Rinomina scenario">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            ${state.scenarios.length > 1 ? `
+                            <button type="button" onclick="deleteScenario(${idx})" class="rounded-lg bg-rose-950/60 hover:bg-rose-900/70 px-2 py-1 text-rose-300" title="Elimina scenario">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>` : ''}
+                        </div>
+                    `;
+                    listContainer.appendChild(row);
+                });
+            }
+        }
+
+        function createCustomScenario() {
+            if (state.scenarios.length >= MAX_SCENARIOS) {
+                showToast(`Puoi avere al massimo ${MAX_SCENARIOS} scenari`, 'error');
+                return;
+            }
+            const nameInp = document.getElementById('newScenarioNameInput');
+            const themeSel = document.getElementById('newScenarioThemeSelect');
+            const sizeSel = document.getElementById('newScenarioSizeSelect');
+
+            const name = (nameInp?.value || '').trim() || `Scenario ${state.scenarios.length + 1}`;
+            const theme = themeSel?.value || 'dungeon';
+            const [colsStr, rowsStr] = String(sizeSel?.value || '24x18').split('x');
+            const cols = Math.max(8, Math.min(60, Number(colsStr) || 24));
+            const rows = Math.max(8, Math.min(60, Number(rowsStr) || 18));
+            const bgColor = theme === 'tavern' ? '#1e1611' : (theme === 'forest' ? '#0d1f17' : '#111827');
+
+            const newScen = {
+                id: 'scen_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name,
+                theme,
+                cols,
+                rows,
+                bgColor,
+                bgImageUrl: '',
+                tokens: [],
+                walls: [],
+                round: 1,
+                turnIndex: 0
+            };
+
+            state.scenarios.push(newScen);
+            state.activeScenarioIndex = state.scenarios.length - 1;
+            if (nameInp) nameInp.value = '';
+            saveScenariosToStorage();
+            savePreferences();
+            renderLobbyScenariosUI();
+            populateActiveScenarioSelector();
+            showToast(`Scenario "${name}" creato`, 'success');
+        }
+
+        function renameScenario(idx) {
+            const scen = state.scenarios[idx];
+            if (!scen) return;
+            const nextName = `${scen.name} (Mod.)`;
+            scen.name = nextName;
+            saveScenariosToStorage();
+            renderLobbyScenariosUI();
+            populateActiveScenarioSelector();
+            showToast(`Scenario rinominato in "${nextName}"`, 'info');
+        }
+
+        function deleteScenario(idx) {
+            if (state.scenarios.length <= 1) {
+                showToast('Deve restare almeno uno scenario', 'error');
+                return;
+            }
+            state.scenarios.splice(idx, 1);
+            if (state.activeScenarioIndex >= state.scenarios.length) {
+                state.activeScenarioIndex = state.scenarios.length - 1;
+            }
+            saveScenariosToStorage();
+            savePreferences();
+            renderLobbyScenariosUI();
+            populateActiveScenarioSelector();
+            showToast('Scenario eliminato', 'info');
+        }
+
+        function populateActiveScenarioSelector() {
+            const sel = document.getElementById('activeMapSelector');
+            if (!sel) return;
+            sel.innerHTML = '';
+            state.scenarios.forEach((s, idx) => {
+                const opt = document.createElement('option');
+                opt.value = String(idx);
+                opt.textContent = `${s.name} (${s.cols}×${s.rows})`;
+                if (idx === state.activeScenarioIndex) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        function switchActiveScenario(nextIdx) {
+            if (state.joinedViaRoomCode || state.role !== 'DM') return;
+            const safeIdx = Math.min(Math.max(0, Number(nextIdx) || 0), state.scenarios.length - 1);
+            commitActiveScenarioState(true);
+            loadScenarioInstance(safeIdx);
+            savePreferences();
+            const snapshot = buildRoomSyncSnapshot();
+            broadcastRoomMessage({
+                type: 'SCENARIO_SWITCH',
+                activeScenarioIndex: safeIdx,
+                payload: snapshot
+            });
+            if (state.bgImageUrl) {
+                sendBgImageToAllPeers(state.bgImageUrl);
+            }
+            const cur = state.scenarios[safeIdx];
+            if (cur) showToast(`Scenario attivo: ${cur.name}`, 'info');
+        }
+
+        function updateGridSizeLabel() {
+            const lbl = document.getElementById('gridSizeLabel');
+            if (lbl) lbl.textContent = `${state.cols}×${state.rows}`;
+            const bgInp = document.getElementById('mapBgColorInput');
+            if (bgInp && state.bgColor) bgInp.value = state.bgColor;
+        }
+
+        function setGridSize(cols, rows) {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.cols = Math.max(8, Math.min(60, Number(cols) || 24));
+            state.rows = Math.max(8, Math.min(60, Number(rows) || 18));
+            state.tokens.forEach(t => {
+                t.col = Math.min(Math.max(0, t.col), state.cols - 1);
+                t.row = Math.min(Math.max(0, t.row), state.rows - 1);
+            });
+            updateGridSizeLabel();
+            commitActiveScenarioState(true);
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast(`Griglia impostata su ${state.cols}×${state.rows}`, 'info');
+        }
+
+        function setMapBgColor(color) {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.bgColor = String(color || '#111827');
+            commitActiveScenarioState(true);
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+        }
+
+        function clearMapBgImage() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            if (state.bgImageUrl) bgImageCache.delete(state.bgImageUrl);
+            state.bgImageUrl = '';
+            if (state.scenarios[state.activeScenarioIndex]) {
+                state.scenarios[state.activeScenarioIndex].bgImageUrl = '';
+            }
+            commitActiveScenarioState(true);
+            drawCanvas();
+            sendBgImageToAllPeers('');
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast('Immagine di sfondo rimossa', 'info');
+        }
+
+        function clearScenarioWalls() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.walls = [];
+            commitActiveScenarioState(true);
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
+            showToast('Muri e porte rimossi dallo scenario', 'info');
+        }
+
+        async function handleMapBgUpload(event) {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            try {
+                const raw = await readFileAsDataUrl(file);
+                const compressed = await compressImageDataUrl(raw, 960, 0.72);
+                if (state.bgImageUrl && state.bgImageUrl !== compressed) {
+                    bgImageCache.delete(state.bgImageUrl);
+                }
+                bgImageCache.delete(compressed);
+                state.bgImageUrl = compressed;
+                if (state.scenarios[state.activeScenarioIndex]) {
+                    state.scenarios[state.activeScenarioIndex].bgImageUrl = compressed;
+                }
+                getBgImage(compressed);
+                commitActiveScenarioState(true);
+                drawCanvas();
+                sendBgImageToAllPeers(compressed);
+                broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                showToast('Immagine di sfondo caricata e inviata ai giocatori', 'success');
+            } catch (_) {
+                showToast('Errore durante il caricamento dell\'immagine di sfondo', 'error');
+            } finally {
+                if (event.target) event.target.value = '';
+            }
+        }
+
+        function sendBgImageToAllPeers(imageUrl) {
+            const safeUrl = typeof imageUrl === 'string' ? imageUrl : '';
+            const payloadMsg = {
+                type: 'BG_IMAGE_SYNC',
+                bgImageUrl: safeUrl,
+                senderId: state.clientId,
+                roomCode: sanitizeRoomCode(state.roomCode),
+                timestamp: Date.now()
+            };
+
+            try {
+                if (roomBroadcastChannel) roomBroadcastChannel.postMessage(payloadMsg);
+            } catch (_) {}
+
+            const sendChunked = (conn) => {
+                if (!conn || !conn.open) return;
+                try {
+                    if (!safeUrl || safeUrl.length <= 24000) {
+                        conn.send(payloadMsg);
+                        return;
+                    }
+                    const chunkSize = 16000;
+                    const total = Math.ceil(safeUrl.length / chunkSize);
+                    const transferId = 'bg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+                    for (let i = 0; i < total; i++) {
+                        conn.send({
+                            type: 'BG_CHUNK',
+                            transferId,
+                            index: i,
+                            total,
+                            chunk: safeUrl.slice(i * chunkSize, (i + 1) * chunkSize),
+                            senderId: state.clientId,
+                            roomCode: sanitizeRoomCode(state.roomCode),
+                            timestamp: Date.now()
+                        });
+                    }
+                } catch (_) {}
+            };
+
+            peerConnections.forEach((conn) => sendChunked(conn));
+            if (hostConnection && hostConnection.open) sendChunked(hostConnection);
+        }
+
+        /* ==================== ESPORTA / IMPORTA .ATT ==================== */
+        function exportAttFile() {
+            commitActiveScenarioState(true);
+            const data = {
+                app: 'AetherTable VTT',
+                version: 4,
+                campaign: state.activeCampaign,
+                roomCode: state.roomCode,
+                activeScenarioIndex: state.activeScenarioIndex,
+                scenarios: state.scenarios,
+                participants: state.participants
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${(state.activeCampaign || 'campagna').toLowerCase().replace(/[^a-z0-9]+/gi, '_')}.att`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('File .ATT esportato', 'success');
+        }
+
+        async function handleAttFileInput(event) {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            try {
+                const txt = await file.text();
+                const parsed = JSON.parse(txt);
+                if (Array.isArray(parsed.scenarios) && parsed.scenarios.length > 0) {
+                    state.scenarios = parsed.scenarios.slice(0, MAX_SCENARIOS);
+                    state.activeScenarioIndex = Math.min(Math.max(0, Number(parsed.activeScenarioIndex) || 0), state.scenarios.length - 1);
+                    if (parsed.campaign) state.activeCampaign = String(parsed.campaign);
+                    if (Array.isArray(parsed.participants)) state.participants = parsed.participants.slice(0, MAX_PLAYERS);
+                    saveScenariosToStorage();
+                    savePreferences();
+                    renderLobbyScenariosUI();
+                    updateRosterCounters();
+                    showToast(`Campagna "${state.activeCampaign}" caricata da file .ATT`, 'success');
+                } else {
+                    showToast('File .ATT non valido', 'error');
+                }
+            } catch (_) {
+                showToast('Impossibile leggere il file .ATT', 'error');
+            } finally {
+                if (event.target) event.target.value = '';
+            }
+        }
+
+        /* ==================== STORAGE & SNAPSHOT ==================== */
         function loadScenariosFromStorage() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY_SCENARIOS);
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (Array.isArray(parsed) && parsed.length > 0) {
-                        return parsed.slice(0, MAX_SCENARIOS);
+                        return parsed.slice(0, MAX_SCENARIOS).map((s, idx) => ({
+                            id: String(s?.id || ('scen_' + idx)),
+                            name: String(s?.name || ('Scenario ' + (idx + 1))),
+                            theme: String(s?.theme || 'dungeon'),
+                            cols: Math.max(8, Math.min(60, Number(s?.cols) || 24)),
+                            rows: Math.max(8, Math.min(60, Number(s?.rows) || 18)),
+                            bgColor: String(s?.bgColor || '#111827'),
+                            bgImageUrl: typeof s?.bgImageUrl === 'string' ? s.bgImageUrl : '',
+                            tokens: Array.isArray(s?.tokens) ? s.tokens : [],
+                            walls: Array.isArray(s?.walls) ? s.walls : [],
+                            round: Math.max(1, Number(s?.round) || 1),
+                            turnIndex: Math.max(0, Number(s?.turnIndex) || 0)
+                        }));
                     }
                 }
             } catch (_) {}
@@ -793,6 +1355,33 @@
         function saveScenariosToStorage() {
             try {
                 localStorage.setItem(STORAGE_KEY_SCENARIOS, JSON.stringify(state.scenarios.slice(0, MAX_SCENARIOS)));
+            } catch (_) {}
+        }
+
+        function savePreferences() {
+            try {
+                localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
+                    roomCode: state.roomCode,
+                    activeCampaign: state.activeCampaign,
+                    activeScenarioIndex: state.activeScenarioIndex
+                }));
+            } catch (_) {}
+        }
+
+        function loadPreferences() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_PREFS);
+                if (!raw) return;
+                const prefs = JSON.parse(raw);
+                if (prefs.roomCode) state.roomCode = sanitizeRoomCode(prefs.roomCode) || state.roomCode;
+                if (prefs.activeCampaign) {
+                    state.activeCampaign = String(prefs.activeCampaign);
+                    const campInp = document.getElementById('campaignNameInput');
+                    if (campInp) campInp.value = state.activeCampaign;
+                }
+                if (typeof prefs.activeScenarioIndex === 'number') {
+                    state.activeScenarioIndex = Math.min(Math.max(0, prefs.activeScenarioIndex), Math.max(0, state.scenarios.length - 1));
+                }
             } catch (_) {}
         }
 
@@ -841,676 +1430,74 @@
             }
         }
 
-        function savePreferences() {
-            try {
-                localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
-                    roomCode: state.roomCode,
-                    activeCampaign: state.activeCampaign,
-                    activeScenarioIndex: state.activeScenarioIndex
-                }));
-            } catch (_) {}
-        }
-
-        function loadPreferences() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY_PREFS);
-                if (!raw) return;
-                const prefs = JSON.parse(raw);
-                if (prefs.roomCode) state.roomCode = sanitizeRoomCode(prefs.roomCode) || state.roomCode;
-                if (prefs.activeCampaign) {
-                    state.activeCampaign = String(prefs.activeCampaign);
-                    const campInp = document.getElementById('campaignNameInput');
-                    if (campInp) campInp.value = state.activeCampaign;
-                }
-                if (typeof prefs.activeScenarioIndex === 'number') {
-                    state.activeScenarioIndex = Math.min(Math.max(0, prefs.activeScenarioIndex), Math.max(0, state.scenarios.length - 1));
-                }
-            } catch (_) {}
-        }
-
-        function updateGridSizeLabel() {
-            const lbl = document.getElementById('gridSizeLabel');
-            if (lbl) lbl.textContent = `${state.cols}×${state.rows}`;
-            const bgColorInp = document.getElementById('mapBgColorInput');
-            if (bgColorInp && state.bgColor) bgColorInp.value = state.bgColor;
-        }
-
-        function getBgImage(url) {
-            if (!url) return null;
-            const key = String(url);
-            if (bgImageCache.has(key)) {
-                const cached = bgImageCache.get(key);
-                return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
-            }
-            const img = new Image();
-            if (!key.startsWith('data:')) {
-                img.crossOrigin = 'anonymous';
-            }
-            img.onload = () => {
-                if (state.bgImageUrl === key || state.tokens.some(t => t.photoUrl === key)) {
-                    drawCanvas();
-                }
-            };
-            img.onerror = () => {
-                bgImageCache.delete(key);
-            };
-            img.src = key;
-            bgImageCache.set(key, img);
-            return null;
-        }
-
-        function setMapBgColor(color) {
-            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
-            state.bgColor = color || '#111827';
-            commitActiveScenarioState(true);
-            drawCanvas();
-            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-        }
-
-        function clearMapBgImage() {
-            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
-            state.bgImageUrl = '';
-            commitActiveScenarioState(true);
-            drawCanvas();
-            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-            showToast('Immagine di sfondo rimossa', 'info');
-        }
-
-        function clearScenarioWalls() {
-            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
-            state.walls = [];
-            commitActiveScenarioState(true);
-            drawCanvas();
-            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-            showToast('Muri e porte dello scenario rimossi', 'info');
-        }
-
-        function setGridSize(cols, rows) {
-            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
-            state.cols = Math.max(8, Math.min(60, Number(cols) || 24));
-            state.rows = Math.max(8, Math.min(60, Number(rows) || 18));
-            state.tokens.forEach(t => {
-                t.col = Math.min(Math.max(0, t.col), state.cols - 1);
-                t.row = Math.min(Math.max(0, t.row), state.rows - 1);
-            });
-            updateGridSizeLabel();
-            commitActiveScenarioState(true);
-            renderLobbyScenariosUI();
-            populateActiveScenarioSelector();
-            drawCanvas();
-            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-            showToast(`Griglia impostata su ${state.cols}×${state.rows}`, 'info');
-        }
-
-        function handleMapBgUpload(event) {
-            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
-            const file = event.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async () => {
-                const rawUrl = String(reader.result || '');
-                let compressedBg = await compressImageDataUrl(rawUrl, 320, 0.52);
-                if (compressedBg && compressedBg.length > 75000) {
-                    compressedBg = await compressImageDataUrl(rawUrl, 220, 0.42);
-                }
-                if (compressedBg && compressedBg.length > 75000) {
-                    compressedBg = await compressImageDataUrl(rawUrl, 160, 0.35);
-                }
-                const prevBg = state.bgImageUrl;
-                if (prevBg) bgImageCache.delete(prevBg);
-                state.bgImageUrl = compressedBg || rawUrl;
-                if (state.scenarios[state.activeScenarioIndex]) {
-                    state.scenarios[state.activeScenarioIndex].bgImageUrl = state.bgImageUrl;
-                }
-                bgImageCache.delete(state.bgImageUrl);
-                getBgImage(state.bgImageUrl);
-                commitActiveScenarioState(true);
-                drawCanvas();
-                sendBgImageToAllPeers(state.bgImageUrl);
-                setTimeout(() => {
-                    sendBgImageToAllPeers(state.bgImageUrl);
-                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-                }, 220);
-                showToast('Immagine di sfondo caricata e condivisa', 'success');
-            };
-            reader.readAsDataURL(file);
-            event.target.value = '';
-        }
-
-        function sendBgImageToAllPeers(bgUrl) {
-            const safeBgUrl = (typeof bgUrl === 'string' && bgUrl.length <= 260000) ? bgUrl : '';
-            const chunkSize = 12000;
-            const totalChunks = safeBgUrl ? Math.max(1, Math.ceil(safeBgUrl.length / chunkSize)) : 0;
-            const transferId = 'bg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-            const room = sanitizeRoomCode(state.roomCode);
-
-            const sendPayloadToAll = (payload) => {
-                try {
-                    if (roomBroadcastChannel) roomBroadcastChannel.postMessage(payload);
-                } catch (_) {}
-                if (hostConnection && hostConnection.open) {
-                    try { hostConnection.send(payload); } catch (_) {}
-                }
-                peerConnections.forEach((conn, peerId) => {
-                    if (!conn || !conn.open) {
-                        if (conn && conn.open === false) peerConnections.delete(peerId);
-                        return;
-                    }
-                    try {
-                        conn.send(payload);
-                    } catch (_) {
-                        try {
-                            if (conn.dataChannel && conn.dataChannel.readyState === 'open') {
-                                conn.dataChannel.send(JSON.stringify(payload));
-                            }
-                        } catch (_) {}
-                    }
-                });
-            };
-
-            if (!safeBgUrl) {
-                sendPayloadToAll({
-                    type: 'BG_IMAGE_SYNC',
-                    bgImageUrl: '',
-                    senderId: state.clientId,
-                    roomCode: room,
-                    timestamp: Date.now()
-                });
-                return;
-            }
-
-            if (totalChunks === 1) {
-                sendPayloadToAll({
-                    type: 'BG_IMAGE_SYNC',
-                    bgImageUrl: safeBgUrl,
-                    senderId: state.clientId,
-                    roomCode: room,
-                    timestamp: Date.now()
-                });
-                return;
-            }
-
-            for (let i = 0; i < totalChunks; i++) {
-                const part = safeBgUrl.slice(i * chunkSize, (i + 1) * chunkSize);
-                setTimeout(() => {
-                    sendPayloadToAll({
-                        type: 'BG_CHUNK',
-                        transferId,
-                        index: i,
-                        total: totalChunks,
-                        chunk: part,
-                        senderId: state.clientId,
-                        roomCode: room,
-                        timestamp: Date.now()
-                    });
-                }, i * 20);
-            }
-        }
-
-        function switchActiveScenario(newIndex) {
-            commitActiveScenarioState(true);
-            loadScenarioInstance(newIndex);
-            const activeScen = state.scenarios[state.activeScenarioIndex];
-            const payload = buildRoomSyncSnapshot();
-            broadcastRoomMessage({
-                type: 'SCENARIO_SWITCH',
-                activeScenarioIndex: state.activeScenarioIndex,
-                scenarioId: activeScen?.id || '',
-                payload
-            });
-            broadcastRoomMessage({
-                type: 'FULL_SYNC',
-                payload
-            });
-            if (activeScen?.bgImageUrl) {
-                sendBgImageToAllPeers(activeScen.bgImageUrl);
-            } else {
-                sendBgImageToAllPeers('');
-            }
-            if (activeScen) {
-                showToast(`Scenario attivo: ${activeScen.name}`, 'info');
-            }
-        }
-
         function buildRoomSyncSnapshot() {
-            const currentActiveScen = state.scenarios?.[state.activeScenarioIndex];
-            const activeBg = String(state.bgImageUrl || currentActiveScen?.bgImageUrl || '');
-            const safeScenarios = (state.scenarios || []).slice(0, MAX_SCENARIOS).map((scen, idx) => ({
-                id: String(scen.id || ''),
-                name: String(scen.name || 'Scenario'),
-                theme: String(scen.theme || 'dungeon'),
-                cols: Math.max(8, Math.min(60, Number(scen.cols) || 24)),
-                rows: Math.max(8, Math.min(60, Number(scen.rows) || 18)),
-                bgColor: String(scen.bgColor || '#111827'),
-                bgImageUrl: idx === state.activeScenarioIndex
-                    ? (activeBg.length <= 260000 ? activeBg : '')
-                    : (typeof scen.bgImageUrl === 'string' && scen.bgImageUrl.length <= 260000 ? scen.bgImageUrl : ''),
-                tokens: Array.isArray(scen.tokens)
-                    ? scen.tokens.map(t => ({
-                        ...t,
-                        photoUrl: (typeof t.photoUrl === 'string' && t.photoUrl.length <= 45000) ? t.photoUrl : ''
-                    }))
-                    : [],
-                walls: Array.isArray(scen.walls) ? scen.walls : [],
-                round: Math.max(1, Number(scen.round) || 1),
-                turnIndex: Math.max(0, Number(scen.turnIndex) || 0)
-            }));
-
+            commitActiveScenarioState(false);
             return {
                 campaign: state.activeCampaign,
                 activeScenarioIndex: state.activeScenarioIndex,
-                scenarios: safeScenarios,
-                participants: (state.participants || []).slice(0, MAX_PLAYERS),
-                chatMessages: (state.chatMessages || []).slice(-40)
+                scenarios: state.scenarios.map(s => ({
+                    ...s,
+                    bgImageUrl: ''
+                })),
+                participants: state.participants,
+                chatMessages: state.chatMessages.slice(-40)
             };
         }
 
-        /* ==================== GESTIONE SCENARI IN LOBBY (MAX 15) ==================== */
-        function renderLobbyScenariosUI() {
-            const badge = document.getElementById('scenarioCountBadge');
-            const select = document.getElementById('lobbyScenarioSelect');
-            const list = document.getElementById('scenarioListContainer');
-            if (!badge || !select || !list) return;
-
-            badge.textContent = `${state.scenarios.length} / ${MAX_SCENARIOS} Scenari`;
-            const prevSelected = select.value || state.scenarios[state.activeScenarioIndex]?.id || '';
-
-            select.innerHTML = '';
-            state.scenarios.forEach((scen, idx) => {
-                const opt = document.createElement('option');
-                opt.value = scen.id;
-                opt.textContent = `${scen.name} (${scen.cols}×${scen.rows})`;
-                if (scen.id === prevSelected || (!prevSelected && idx === state.activeScenarioIndex)) {
-                    opt.selected = true;
-                }
-                select.appendChild(opt);
-            });
-
-            list.innerHTML = '';
-            state.scenarios.forEach((scen, idx) => {
-                const row = document.createElement('div');
-                row.className = 'flex items-center justify-between gap-2 rounded-xl bg-slate-950/90 border border-slate-800 px-3 py-2 text-xs';
-                row.innerHTML = `
-                    <div class="truncate">
-                        <span class="font-semibold text-slate-200">${escapeHtml(scen.name)}</span>
-                        <span class="ml-2 text-[11px] text-slate-400">${scen.cols}×${scen.rows} • ${scen.tokens.length} pedine</span>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" onclick="renameScenario(${idx})" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-amber-300" title="Rinomina scenario">
-                            <i class="fa-solid fa-pen"></i>
-                        </button>
-                        <button type="button" onclick="deleteScenario(${idx})" class="rounded-lg bg-slate-800 hover:bg-rose-950 px-2 py-1 text-rose-400" title="Elimina scenario">
-                            <i class="fa-solid fa-trash"></i>
-                        </button>
-                    </div>
-                `;
-                list.appendChild(row);
-            });
+        /* ==================== AVVIO LOBBY / TAVOLO / RUOLI ==================== */
+        function updateLobbyRoomCodeDisplay() {
+            const badge = document.getElementById('lobbyRoomCodeBadge');
+            if (badge) badge.textContent = state.roomCode || '------';
         }
 
-        function createCustomScenario() {
-            if (state.scenarios.length >= MAX_SCENARIOS) {
-                showToast(`Limite massimo di ${MAX_SCENARIOS} scenari raggiunto`, 'error');
-                return;
+        function copyLobbyRoomCode() {
+            copyTextToClipboard(state.roomCode, 'Codice stanza copiato');
+        }
+
+        function copyActiveRoomCode() {
+            copyTextToClipboard(state.roomCode, 'Codice stanza copiato');
+        }
+
+        function regenerateLobbyRoomCode() {
+            state.roomCode = generateShortRoomCode();
+            updateLobbyRoomCodeDisplay();
+            savePreferences();
+            showToast(`Nuovo codice stanza generato: ${state.roomCode}`, 'info');
+        }
+
+        function copyTextToClipboard(text, successMsg) {
+            if (!text) return;
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast(`${successMsg}: ${text}`, 'success');
+            } catch (_) {
+                showToast(`Codice: ${text}`, 'info');
             }
-            const nameInput = document.getElementById('newScenarioNameInput');
-            const themeSelect = document.getElementById('newScenarioThemeSelect');
-            const sizeSelect = document.getElementById('newScenarioSizeSelect');
-            const name = (nameInput?.value || '').trim();
-            if (!name) {
-                showToast('Inserisci un nome per il nuovo scenario', 'error');
-                return;
-            }
-
-            const [colsStr, rowsStr] = (sizeSelect?.value || '24x18').split('x');
-            const cols = Number(colsStr) || 24;
-            const rows = Number(rowsStr) || 18;
-            const theme = themeSelect?.value || 'dungeon';
-            const bgMap = { dungeon: '#111827', tavern: '#1e1611', forest: '#0d1f17' };
-
-            const newScen = {
-                id: 'scen_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                name,
-                theme,
-                cols,
-                rows,
-                bgColor: bgMap[theme] || '#111827',
-                bgImageUrl: '',
-                tokens: [],
-                walls: [],
-                round: 1,
-                turnIndex: 0
-            };
-
-            state.scenarios.push(newScen);
-            saveScenariosToStorage();
-            if (nameInput) nameInput.value = '';
-            renderLobbyScenariosUI();
-            const sel = document.getElementById('lobbyScenarioSelect');
-            if (sel) sel.value = newScen.id;
-            showToast(`Scenario "${name}" creato`, 'success');
         }
 
-        function renameScenario(index) {
-            const scen = state.scenarios[index];
-            if (!scen) return;
-            const proposed = prompt('Nuovo nome dello scenario:', scen.name);
-            if (proposed === null) return;
-            const cleanName = proposed.trim();
-            if (!cleanName) {
-                showToast('Il nome dello scenario non può essere vuoto', 'error');
-                return;
-            }
-            scen.name = cleanName;
-            saveScenariosToStorage();
-            renderLobbyScenariosUI();
-            populateActiveScenarioSelector();
-            showToast(`Scenario rinominato in "${cleanName}"`, 'success');
-        }
+        function showVttScreen(scenarioIdx) {
+            document.getElementById('lobbyScreen')?.classList.add('hidden');
+            document.getElementById('vttScreen')?.classList.remove('hidden');
 
-        function deleteScenario(index) {
-            if (state.scenarios.length <= 1) {
-                showToast('Deve rimanere almeno uno scenario disponibile', 'error');
-                return;
-            }
-            const removed = state.scenarios[index];
-            state.scenarios.splice(index, 1);
-            if (state.activeScenarioIndex >= state.scenarios.length) {
-                state.activeScenarioIndex = state.scenarios.length - 1;
-            }
-            saveScenariosToStorage();
-            renderLobbyScenariosUI();
-            populateActiveScenarioSelector();
-            showToast(`Scenario "${removed?.name || ''}" eliminato`, 'info');
-        }
+            const titleEl = document.getElementById('headerCampaignTitle');
+            const codeEl = document.getElementById('headerRoomCode');
+            if (titleEl) titleEl.textContent = state.activeCampaign;
+            if (codeEl) codeEl.textContent = state.roomCode;
 
-        function populateActiveScenarioSelector() {
-            const sel = document.getElementById('activeMapSelector');
-            if (!sel) return;
-            sel.innerHTML = '';
-            state.scenarios.forEach((scen, idx) => {
-                const opt = document.createElement('option');
-                opt.value = String(idx);
-                opt.textContent = `${scen.name} (${scen.cols}×${scen.rows})`;
-                if (idx === state.activeScenarioIndex) opt.selected = true;
-                sel.appendChild(opt);
-            });
-        }
-
-        /* ==================== GIOCATORI (MAX 10) & PERMESSI ==================== */
-        function getPlayerCount() {
-            return state.participants.filter(p => p.role === 'PLAYER').length;
-        }
-
-        function ensurePlayerJoined(playerName, joinedViaCode = false) {
-            const cleanName = String(playerName || '').trim() || 'Giocatore';
-            const existing = state.participants.find(p => p.name.toLowerCase() === cleanName.toLowerCase());
-            if (existing) {
-                existing.role = 'PLAYER';
-                if (joinedViaCode) existing.joinedViaCode = true;
-                return { ok: true, participant: existing };
-            }
-            if (getPlayerCount() >= MAX_PLAYERS) {
-                return { ok: false, reason: `Limite massimo di ${MAX_PLAYERS} giocatori raggiunto` };
-            }
-            const entry = {
-                id: 'pl_' + Math.random().toString(36).slice(2, 8),
-                name: cleanName,
-                role: 'PLAYER',
-                joinedViaCode: Boolean(joinedViaCode)
-            };
-            state.participants.push(entry);
-            return { ok: true, participant: entry };
-        }
-
-        function removeParticipant(index) {
-            if (state.joinedViaRoomCode) return;
-            state.participants.splice(index, 1);
-            updateRosterCounters();
-            populateOwnerSelects();
-        }
-
-        function updateRosterCounters() {
-            const count = getPlayerCount();
-            const badge = document.getElementById('rosterCounterBadge');
-            if (badge) badge.textContent = `Giocatori: ${count}/${MAX_PLAYERS}`;
-            const panelCount = document.getElementById('panelPlayerCount');
-            if (panelCount) panelCount.textContent = `${count} / ${MAX_PLAYERS}`;
-
-            const list = document.getElementById('participantsList');
-            if (!list) return;
-            list.innerHTML = '';
-            const players = state.participants.filter(p => p.role === 'PLAYER');
-            if (players.length === 0) {
-                list.innerHTML = '<div class="text-xs text-slate-500">Nessun giocatore connesso.</div>';
-                return;
-            }
-            players.forEach((p, idx) => {
-                const item = document.createElement('div');
-                item.className = 'flex items-center justify-between rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs';
-                const canRemove = state.role === 'DM' && !state.joinedViaRoomCode;
-                item.innerHTML = `
-                    <span class="font-medium text-slate-200 truncate">${escapeHtml(p.name)}</span>
-                    ${canRemove ? `<button type="button" onclick="removeParticipant(${idx})" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-xmark"></i></button>` : '<span class="text-[10px] text-sky-400">Giocatore</span>'}
-                `;
-                list.appendChild(item);
-            });
-            populateOwnerSelects();
-        }
-
-        function populateOwnerSelects() {
-            const sel = document.getElementById('newTokenOwnerSelect');
-            if (!sel) return;
-            const prev = sel.value;
-            sel.innerHTML = '<option value="">Nessun giocatore assegnato</option>';
-            state.participants.filter(p => p.role === 'PLAYER').forEach(p => {
-                const opt = document.createElement('option');
-                opt.value = p.name;
-                opt.textContent = p.name;
-                sel.appendChild(opt);
-            });
-            if (prev) sel.value = prev;
-        }
-
-        function getRoleLabel(role) {
-            return role === 'DM' ? 'DM' : 'Giocatore';
-        }
-
-        function cycleRole() {
-            if (state.joinedViaRoomCode) {
-                state.role = 'PLAYER';
-                updateRoleUI();
-                showToast('I giocatori entrati con codice stanza non possono accedere alla modalità Master', 'error');
-                return;
-            }
-            state.role = state.role === 'DM' ? 'PLAYER' : 'DM';
-            if (state.role === 'PLAYER') {
-                const firstPl = state.participants.find(p => p.role === 'PLAYER');
-                state.localPlayerName = firstPl ? firstPl.name : 'Giocatore';
-            } else {
-                state.localPlayerName = 'Dungeon Master';
-            }
+            loadScenarioInstance(scenarioIdx);
             updateRoleUI();
+            updateRosterCounters();
             renderLeftToolbar();
-            updateSelectedTokenBar();
-            drawCanvas();
-            showToast(`Visuale attiva: ${getRoleLabel(state.role)}`, 'info');
-        }
-        window.cycleRole = cycleRole;
-
-        function updateRoleUI() {
-            if (state.joinedViaRoomCode) {
-                state.role = 'PLAYER';
-            }
-            const labelEl = document.getElementById('roleBadgeLabel');
-            const toggleBtn = document.getElementById('roleToggleButton');
-            const dmPanel = document.getElementById('dmControlsPanel');
-            const saveAttBtn = document.getElementById('saveAttButton');
-            const mapSelContainer = document.getElementById('activeMapSelectorContainer');
-
-            const isDmActive = state.role === 'DM' && !state.joinedViaRoomCode;
-
-            if (labelEl) labelEl.textContent = getRoleLabel(state.role);
-            if (dmPanel) {
-                dmPanel.classList.toggle('hidden', !isDmActive);
-                if (isDmActive) dmPanel.open = true;
-            }
-            if (mapSelContainer) {
-                mapSelContainer.classList.toggle('hidden', !isDmActive);
-            }
-            if (saveAttBtn) saveAttBtn.classList.toggle('hidden', state.joinedViaRoomCode);
-            if (toggleBtn) {
-                toggleBtn.classList.toggle('hidden', state.joinedViaRoomCode);
-            }
-            if (isDmActive) {
-                populateOwnerSelects();
-                updateGridSizeLabel();
-            }
+            resizeCanvasToContainer();
         }
 
-        /* ==================== CONTROLLO PEDINA PROPRIA DEL GIOCATORE ==================== */
-        function getMyHeroToken() {
-            if (!state.localPlayerName) return null;
-            const norm = state.localPlayerName.trim().toLowerCase();
-            return state.tokens.find(t =>
-                t.kind === 'PC' && String(t.ownerName || '').trim().toLowerCase() === norm
-            ) || null;
-        }
-
-        function canControlToken(token) {
-            if (!token) return false;
-            if (state.role === 'DM' && !state.joinedViaRoomCode) {
-                return true;
-            }
-            const myName = String(state.localPlayerName || '').trim().toLowerCase();
-            const owner = String(token.ownerName || '').trim().toLowerCase();
-            return Boolean(myName && owner && myName === owner && token.kind === 'PC');
-        }
-
-        function compressImageDataUrl(dataUrl, maxSize = 128, quality = 0.72) {
-            return new Promise((resolve) => {
-                if (!dataUrl) {
-                    resolve('');
-                    return;
-                }
-                const img = new Image();
-                img.onload = () => {
-                    try {
-                        const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
-                        const w = Math.max(1, Math.round((img.width || maxSize) * scale));
-                        const h = Math.max(1, Math.round((img.height || maxSize) * scale));
-                        const c = document.createElement('canvas');
-                        c.width = w;
-                        c.height = h;
-                        const ctx = c.getContext('2d');
-                        ctx.drawImage(img, 0, 0, w, h);
-                        resolve(c.toDataURL('image/jpeg', quality));
-                    } catch (_) {
-                        resolve('');
-                    }
-                };
-                img.onerror = () => resolve('');
-                img.src = dataUrl;
-            });
-        }
-
-        function handleJoinHeroPhotoChange(event) {
-            const file = event.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async () => {
-                const compressed = await compressImageDataUrl(String(reader.result || ''), 128, 0.72);
-                state.pendingJoinHeroPhotoUrl = compressed;
-                const st = document.getElementById('joinHeroPhotoStatus');
-                if (st) st.textContent = compressed ? `Foto pronta: ${file.name}` : 'Immagine non valida';
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function handleModalHeroPhotoChange(event) {
-            const file = event.target?.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = async () => {
-                state.pendingModalHeroPhotoUrl = await compressImageDataUrl(String(reader.result || ''), 128, 0.72);
-            };
-            reader.readAsDataURL(file);
-        }
-
-        function openPlayerHeroModal() {
-            const existing = getMyHeroToken();
-            const nameInp = document.getElementById('modalHeroNameInput');
-            const shapeSel = document.getElementById('modalHeroShapeSelect');
-            const colorInp = document.getElementById('modalHeroColorInput');
-            state.pendingModalHeroPhotoUrl = existing?.photoUrl || '';
-
-            if (nameInp) nameInp.value = existing ? existing.name : (state.localPlayerName || 'Eroe');
-            if (shapeSel) shapeSel.value = existing?.shape || 'circle';
-            if (colorInp) colorInp.value = existing?.color || '#38bdf8';
-
-            document.getElementById('playerHeroModal')?.classList.remove('hidden');
-        }
-
-        function closePlayerHeroModal() {
-            document.getElementById('playerHeroModal')?.classList.add('hidden');
-        }
-
-        function saveMyHeroToken() {
-            const heroName = (document.getElementById('modalHeroNameInput')?.value || '').trim() || (state.localPlayerName || 'Eroe');
-            const shape = document.getElementById('modalHeroShapeSelect')?.value || 'circle';
-            const color = document.getElementById('modalHeroColorInput')?.value || '#38bdf8';
-
-            let tok = getMyHeroToken();
-            if (!tok) {
-                const pos = findFreeGridCell(2, Math.floor(state.rows / 2));
-                tok = {
-                    id: 'tok_hero_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                    name: heroName,
-                    kind: 'PC',
-                    ownerName: state.localPlayerName || 'Giocatore',
-                    shape,
-                    color,
-                    hp: 25,
-                    maxHp: 25,
-                    col: pos.col,
-                    row: pos.row,
-                    photoUrl: state.pendingModalHeroPhotoUrl || ''
-                };
-                state.tokens.push(tok);
-            } else {
-                tok.name = heroName;
-                tok.shape = shape;
-                tok.color = color;
-                if (state.pendingModalHeroPhotoUrl) {
-                    tok.photoUrl = state.pendingModalHeroPhotoUrl;
-                }
-            }
-
-            state.selectedTokenId = tok.id;
-            commitActiveScenarioState(true);
-            closePlayerHeroModal();
-            updateSelectedTokenBar();
-            renderInitiativeList();
-            drawCanvas();
-            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-            showToast('La tua pedina Eroe è pronta sulla mappa', 'success');
-        }
-
-        function findFreeGridCell(startCol, startRow) {
-            const occupied = new Set(state.tokens.map(t => `${t.col},${t.row}`));
-            for (let radius = 0; radius < Math.max(state.cols, state.rows); radius++) {
-                for (let dr = -radius; dr <= radius; dr++) {
-                    for (let dc = -radius; dc <= radius; dc++) {
-                        const c = Math.min(Math.max(0, startCol + dc), state.cols - 1);
-                        const r = Math.min(Math.max(0, startRow + dr), state.rows - 1);
-                        if (!occupied.has(`${c},${r}`)) return { col: c, row: r };
-                    }
-                }
-            }
-            return { col: 0, row: 0 };
-        }
-
-        /* ==================== AVVIO & INGRESSO CON CODICE STANZA ==================== */
         function startCampaign() {
             const campInput = document.getElementById('campaignNameInput');
             const scenSelect = document.getElementById('lobbyScenarioSelect');
@@ -1518,6 +1505,8 @@
             if (!state.roomCode) state.roomCode = generateShortRoomCode();
             state.joinedViaRoomCode = false;
             state.role = 'DM';
+            state.editorMode = false;
+            state.activeTool = 'select';
             state.localPlayerName = 'Dungeon Master';
 
             const chosenId = scenSelect?.value;
@@ -1528,9 +1517,9 @@
             showVttScreen(startIdx);
             setupRoomSyncChannel();
             broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
             showToast(`Partita avviata • Codice Stanza: ${state.roomCode}`, 'success');
         }
-        window.startCampaign = startCampaign;
 
         function joinGameWithRoomCode() {
             const nameInp = document.getElementById('joinPlayerNameInput');
@@ -1560,13 +1549,13 @@
             state.roomCode = code;
             state.joinedViaRoomCode = true;
             state.role = 'PLAYER';
-            state.localPlayerName = check.participant.name;
+            state.editorMode = false;
             state.activeTool = 'select';
+            state.localPlayerName = check.participant.name;
 
             showVttScreen(state.activeScenarioIndex);
             setupRoomSyncChannel();
 
-            // Crea o aggiorna la pedina Eroe del giocatore entrante
             const heroTitle = (heroNameInp?.value || '').trim() || `${check.participant.name} Eroe`;
             const heroShape = heroShapeSel?.value || 'circle';
             const heroColor = heroColorInp?.value || '#38bdf8';
@@ -1608,25 +1597,7 @@
             drawCanvas();
 
             broadcastRoomMessage(state.pendingPlayerJoinPayload);
-
             showToast(`Connessione alla stanza ${code} come ${check.participant.name}...`, 'info');
-        }
-        window.joinGameWithRoomCode = joinGameWithRoomCode;
-
-        function showVttScreen(scenarioIdx) {
-            document.getElementById('lobbyScreen')?.classList.add('hidden');
-            document.getElementById('vttScreen')?.classList.remove('hidden');
-
-            const titleEl = document.getElementById('headerCampaignTitle');
-            const codeEl = document.getElementById('headerRoomCode');
-            if (titleEl) titleEl.textContent = state.activeCampaign;
-            if (codeEl) codeEl.textContent = state.roomCode;
-
-            loadScenarioInstance(scenarioIdx);
-            updateRoleUI();
-            updateRosterCounters();
-            renderLeftToolbar();
-            resizeCanvasToContainer();
         }
 
         function returnToLobby() {
@@ -1640,9 +1611,102 @@
             updateLobbyRoomCodeDisplay();
             renderLobbyScenariosUI();
         }
-        window.returnToLobby = returnToLobby;
 
-        /* ==================== SINCRONIZZAZIONE MULTIGIOCATORE ==================== */
+        function cycleRole() {
+            if (state.joinedViaRoomCode) {
+                state.role = 'PLAYER';
+                state.editorMode = false;
+                state.activeTool = 'select';
+                updateRoleUI();
+                showToast('I giocatori entrati con codice stanza non possono accedere alla modalità Master', 'error');
+                return;
+            }
+            state.role = state.role === 'DM' ? 'PLAYER' : 'DM';
+            if (state.role === 'PLAYER') {
+                state.editorMode = false;
+                state.activeTool = 'select';
+                state.drawingWallStart = null;
+                state.drawingWallCurrent = null;
+                const firstPl = state.participants.find(p => p.role === 'PLAYER');
+                state.localPlayerName = firstPl ? firstPl.name : 'Giocatore';
+            } else {
+                state.localPlayerName = 'Dungeon Master';
+            }
+            updateRoleUI();
+            renderLeftToolbar();
+            updateSelectedTokenBar();
+            drawCanvas();
+            showToast(`Visuale attiva: ${getRoleLabel(state.role)}`, 'info');
+        }
+
+        function toggleEditorMode() {
+            if (state.joinedViaRoomCode) {
+                state.role = 'PLAYER';
+                state.editorMode = false;
+                state.activeTool = 'select';
+                updateRoleUI();
+                return;
+            }
+            if (state.role !== 'DM') {
+                state.role = 'DM';
+                state.localPlayerName = 'Dungeon Master';
+            }
+            state.editorMode = !state.editorMode;
+            if (!state.editorMode) {
+                state.activeTool = 'select';
+                state.drawingWallStart = null;
+                state.drawingWallCurrent = null;
+            }
+            updateRoleUI();
+            renderLeftToolbar();
+            updateSelectedTokenBar();
+            drawCanvas();
+            showToast(state.editorMode ? 'Modalità Editor attiva: modifica mappa, immagini e muri' : 'Modalità Master attiva: pedine, iniziativa e dadi', 'info');
+        }
+
+        function updateRoleUI() {
+            if (state.joinedViaRoomCode) {
+                state.role = 'PLAYER';
+                state.editorMode = false;
+                state.activeTool = 'select';
+            }
+            const labelEl = document.getElementById('roleBadgeLabel');
+            const toggleBtn = document.getElementById('roleToggleButton');
+            const editorToggleBtn = document.getElementById('editorModeToggleButton');
+            const editorLabelEl = document.getElementById('editorModeLabel');
+            const dmPanel = document.getElementById('dmControlsPanel');
+            const saveAttBtn = document.getElementById('saveAttButton');
+            const mapSelContainer = document.getElementById('activeMapSelectorContainer');
+
+            const isDmActive = state.role === 'DM' && !state.joinedViaRoomCode;
+            const isEditorActive = isDmActive && Boolean(state.editorMode);
+
+            if (labelEl) labelEl.textContent = getRoleLabel(state.role);
+            if (editorToggleBtn) {
+                editorToggleBtn.classList.toggle('hidden', !isDmActive);
+                editorToggleBtn.className = isEditorActive
+                    ? 'rounded-xl bg-amber-500 hover:bg-amber-400 border border-amber-300 px-2.5 py-1.5 text-xs font-bold text-slate-950 shadow transition'
+                    : 'rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition';
+            }
+            if (editorLabelEl) {
+                editorLabelEl.textContent = isEditorActive ? 'Esci da Editor' : 'Modalità Editor';
+            }
+            if (dmPanel) {
+                dmPanel.classList.toggle('hidden', !isEditorActive);
+                if (isEditorActive) dmPanel.open = true;
+            }
+            if (mapSelContainer) {
+                mapSelContainer.classList.toggle('hidden', !isDmActive);
+            }
+            if (saveAttBtn) saveAttBtn.classList.toggle('hidden', state.joinedViaRoomCode);
+            if (toggleBtn) toggleBtn.classList.toggle('hidden', state.joinedViaRoomCode);
+            if (isEditorActive) {
+                populateOwnerSelects();
+                updateGridSizeLabel();
+            }
+        }
+
+        /* ==================== RETE P2P (PEERJS) & BROADCAST ==================== */
         function getHostPeerId(code) {
             return 'aethertable-vtt-room-' + sanitizeRoomCode(code);
         }
@@ -1678,32 +1742,19 @@
             } catch (_) {}
 
             if (typeof Peer === 'undefined') {
-                updateNetworkStatus('Solo locale', 'error');
-                showToast('Libreria rete P2P non disponibile: attiva solo sincronizzazione locale', 'error');
+                updateNetworkStatus('Solo locale', 'connecting');
                 return;
             }
 
-            const isHost = state.role === 'DM' && !state.joinedViaRoomCode;
-            const peerId = isHost ? getHostPeerId(code) : undefined;
-
             try {
-                peerInstance = peerId ? new Peer(peerId, getPeerJsConfig()) : new Peer(getPeerJsConfig());
-
-                peerInstance.on('open', () => {
-                    if (isHost) {
-                        updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
-                        showToast(`Stanza online attiva (${code})`, 'success');
-                    } else {
-                        connectToHostPeer(code);
-                    }
-                });
-
-                peerInstance.on('connection', (conn) => {
-                    if (!conn) return;
-                    const registerIncomingConn = () => {
+                if (!state.joinedViaRoomCode && state.role === 'DM') {
+                    peerInstance = new Peer(getHostPeerId(code), getPeerJsConfig());
+                    peerInstance.on('open', () => {
+                        updateNetworkStatus('Stanza Online', 'online');
+                    });
+                    peerInstance.on('connection', (conn) => {
                         peerConnections.set(conn.peer, conn);
-                        if (isHost) {
-                            updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
+                        const onOpen = () => {
                             try {
                                 conn.send({
                                     type: 'FULL_SYNC',
@@ -1712,65 +1763,38 @@
                                     roomCode: code,
                                     timestamp: Date.now()
                                 });
-                                if (state.bgImageUrl) {
-                                    conn.send({
-                                        type: 'BG_IMAGE_SYNC',
-                                        bgImageUrl: state.bgImageUrl,
-                                        senderId: state.clientId,
-                                        roomCode: code,
-                                        timestamp: Date.now()
-                                    });
-                                }
                             } catch (_) {}
-                        }
-                    };
-
-                    if (conn.open) {
-                        registerIncomingConn();
-                    } else {
-                        conn.on('open', registerIncomingConn);
-                    }
-
-                    conn.on('data', (data) => {
-                        if (data) {
-                            handleIncomingRoomMessage(data, conn);
-                            if (isHost) {
-                                relayToOtherPeers(data, conn.peer);
+                            if (state.bgImageUrl) {
+                                sendBgImageToAllPeers(state.bgImageUrl);
                             }
-                        }
-                    });
-                    conn.on('close', () => {
-                        peerConnections.delete(conn.peer);
-                        if (isHost) {
-                            updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
-                        }
-                    });
-                    conn.on('error', () => {
-                        peerConnections.delete(conn.peer);
-                        if (isHost) {
-                            updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
-                        }
-                    });
-                });
+                        };
+                        if (conn.open) onOpen();
+                        else conn.on('open', onOpen);
 
-                peerInstance.on('disconnected', () => {
-                    updateNetworkStatus('Riconnessione...', 'connecting');
-                    try { peerInstance.reconnect(); } catch (_) {}
-                });
-
-                peerInstance.on('error', (err) => {
-                    if (err?.type === 'unavailable-id') {
-                        updateNetworkStatus('Codice occupato', 'error');
-                        showToast('Codice stanza già in uso online: genera un nuovo codice', 'error');
-                    } else if (err?.type === 'peer-unavailable') {
-                        updateNetworkStatus('DM non trovato', 'error');
-                        showToast('Stanza non trovata online: verifica che il DM abbia avviato la partita', 'error');
-                    } else {
-                        updateNetworkStatus('Errore rete', 'error');
-                    }
-                });
+                        conn.on('data', (data) => {
+                            if (data) handleIncomingRoomMessage(data, conn);
+                        });
+                        conn.on('close', () => {
+                            peerConnections.delete(conn.peer);
+                        });
+                        conn.on('error', () => {
+                            peerConnections.delete(conn.peer);
+                        });
+                    });
+                    peerInstance.on('error', () => {
+                        updateNetworkStatus('Avviso P2P', 'connecting');
+                    });
+                } else {
+                    peerInstance = new Peer(getPeerJsConfig());
+                    peerInstance.on('open', () => {
+                        connectToHostPeer(code);
+                    });
+                    peerInstance.on('error', () => {
+                        updateNetworkStatus('Errore P2P', 'error');
+                    });
+                }
             } catch (_) {
-                updateNetworkStatus('Errore P2P', 'error');
+                updateNetworkStatus('Solo locale', 'connecting');
             }
         }
 
@@ -1797,21 +1821,17 @@
                 }
             };
 
-            if (conn.open) {
-                onClientConnected();
-            } else {
-                conn.on('open', onClientConnected);
-            }
+            if (conn.open) onClientConnected();
+            else conn.on('open', onClientConnected);
 
             conn.on('data', (data) => {
-                if (data) handleIncomingRoomMessage(data);
+                if (data) handleIncomingRoomMessage(data, conn);
             });
 
             conn.on('close', () => {
                 hostConnection = null;
                 clearInterval(joinRetryInterval);
                 updateNetworkStatus('Disconnesso dal DM', 'error');
-                showToast('Connessione con il Dungeon Master interrotta', 'error');
             });
 
             conn.on('error', () => {
@@ -1874,13 +1894,10 @@
                 try {
                     conn.send(envelope);
                 } catch (_) {
-                    if (!isLightRealtimeMsg) {
-                        peerConnections.delete(peerId);
-                    }
+                    if (!isLightRealtimeMsg) peerConnections.delete(peerId);
                 }
             });
         }
-        const incomingBgTransfers = new Map();
 
         function applyReceivedBgImage(nextBg) {
             const safeBg = typeof nextBg === 'string' ? nextBg : '';
@@ -1963,6 +1980,7 @@
                     } else {
                         broadcastRoomMessage({ type: 'FULL_SYNC', payload: snap.payload });
                     }
+                    if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
                 }
                 return;
             }
@@ -1988,18 +2006,12 @@
                     const myCurrentHero = getMyHeroToken();
                     const isLocalPlayerClient = Boolean(state.joinedViaRoomCode);
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), msg.payload.scenarios.length - 1);
-                    const incActiveScen = msg.payload.scenarios[nextIdx];
-                    if (isLocalPlayerClient && incActiveScen && typeof incActiveScen.bgImageUrl === 'string') {
-                        const prevBg = state.bgImageUrl;
-                        if (prevBg && prevBg !== incActiveScen.bgImageUrl) {
-                            bgImageCache.delete(prevBg);
-                        }
-                    }
+
                     state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS).map((incScen, idx) => {
                         const localMatch = state.scenarios.find(s => s.id === incScen.id) || prevScen;
                         const hasExplicitBgField = Object.prototype.hasOwnProperty.call(incScen, 'bgImageUrl') && typeof incScen.bgImageUrl === 'string';
                         const mergedBg = isLocalPlayerClient
-                            ? (hasExplicitBgField ? incScen.bgImageUrl : (idx === nextIdx ? (localMatch?.bgImageUrl || state.bgImageUrl || '') : (incScen.bgImageUrl || '')))
+                            ? (hasExplicitBgField && incScen.bgImageUrl ? incScen.bgImageUrl : (idx === nextIdx ? (localMatch?.bgImageUrl || state.bgImageUrl || '') : (incScen.bgImageUrl || '')))
                             : (incScen.bgImageUrl || localMatch?.bgImageUrl || state.bgImageUrl || '');
                         const mergedTokens = (incScen.tokens || []).map(incTok => {
                             const localTok = localMatch?.tokens?.find(t => t.id === incTok.id);
@@ -2022,10 +2034,10 @@
                         }
                     }
                     if (state.bgImageUrl) {
-                        bgImageCache.delete(state.bgImageUrl);
                         getBgImage(state.bgImageUrl);
                     }
                     drawCanvas();
+
                     const heroToEnsure = myPendingHero || myCurrentHero;
                     if (heroToEnsure && !state.tokens.some(t => t.id === heroToEnsure.id)) {
                         const freePos = findFreeGridCell(heroToEnsure.col, heroToEnsure.row);
@@ -2116,11 +2128,12 @@
                         } catch (_) {}
                     }
                     broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
                 }
             } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
                 const targetCol = Math.max(0, Math.min(state.cols - 1, Number(msg.col) || 0));
                 const targetRow = Math.max(0, Math.min(state.rows - 1, Number(msg.row) || 0));
-                let tok = state.tokens.find(t => t.id === msg.tokenId);
+                const tok = state.tokens.find(t => t.id === msg.tokenId);
                 if (tok) {
                     tok.col = targetCol;
                     tok.row = targetRow;
@@ -2149,9 +2162,9 @@
             } else if (msg.type === 'DICE_ROLL' && msg.entry) {
                 appendDiceHistoryEntry(msg.entry, false);
             }
-            return false;
         }
 
+        /* ==================== COLLISIONI MURI & PORTE ==================== */
         function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
             const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
                 (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
@@ -2189,12 +2202,7 @@
 
                 if (nextCol === curCol && nextRow === curRow) continue;
 
-                const cx1 = curCol + 0.5;
-                const cy1 = curRow + 0.5;
-                const cx2 = nextCol + 0.5;
-                const cy2 = nextRow + 0.5;
-
-                if (isSegmentBlockedBySolidBarrier(cx1, cy1, cx2, cy2)) {
+                if (isSegmentBlockedBySolidBarrier(curCol + 0.5, curRow + 0.5, nextCol + 0.5, nextRow + 0.5)) {
                     break;
                 }
                 if (isCellOccupiedByOtherToken(nextCol, nextRow)) {
@@ -2216,15 +2224,20 @@
             if (!bar) return;
             bar.innerHTML = '';
 
+            const isEditorActive = state.role === 'DM' && !state.joinedViaRoomCode && Boolean(state.editorMode);
+            if (!isEditorActive && state.activeTool !== 'select') {
+                state.activeTool = 'select';
+            }
+
             const tools = [
-                { id: 'select', icon: 'fa-arrow-pointer', title: 'Seleziona / Muovi Pedina / Apri-Chiudi Porta', dmOnly: false },
-                { id: 'wall', icon: 'fa-border-all', title: 'Disegna Muro Solido (DM)', dmOnly: true },
-                { id: 'door', icon: 'fa-door-closed', title: 'Disegna Porta (DM)', dmOnly: true },
-                { id: 'erase', icon: 'fa-eraser', title: 'Cancella Muro o Porta (DM)', dmOnly: true }
+                { id: 'select', icon: 'fa-arrow-pointer', title: 'Seleziona / Muovi Pedina / Apri-Chiudi Porta', editorOnly: false },
+                { id: 'wall', icon: 'fa-border-all', title: 'Disegna Muro Solido (Editor)', editorOnly: true },
+                { id: 'door', icon: 'fa-door-closed', title: 'Disegna Porta (Editor)', editorOnly: true },
+                { id: 'erase', icon: 'fa-eraser', title: 'Cancella Muro o Porta (Editor)', editorOnly: true }
             ];
 
             tools.forEach(t => {
-                if (t.dmOnly && (state.role !== 'DM' || state.joinedViaRoomCode)) return;
+                if (t.editorOnly && !isEditorActive) return;
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 const active = state.activeTool === t.id;
@@ -2245,7 +2258,7 @@
             });
         }
 
-        /* ==================== PEDINE, COPIA/INCOLLA & TURNI ==================== */
+        /* ==================== PEDINE & TURNI ==================== */
         function createTokenFromDmForm() {
             if (state.role !== 'DM' || state.joinedViaRoomCode) return;
             const name = (document.getElementById('newTokenNameInput')?.value || '').trim() || 'Mostro';
@@ -2395,7 +2408,7 @@
             broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
         }
 
-        /* ==================== LANCIATORE DADI ==================== */
+        /* ==================== DADI & CHAT ==================== */
         function setDiceRollMode(mode) {
             state.diceRollMode = ['normal', 'adv', 'dis'].includes(mode) ? mode : 'normal';
             const normalBtn = document.getElementById('diceModeNormalBtn');
@@ -2451,7 +2464,6 @@
 
             appendDiceHistoryEntry(entry, true);
         }
-        window.rollDice = rollDice;
 
         function appendDiceHistoryEntry(entry, broadcast) {
             if (!entry) return;
@@ -2474,21 +2486,12 @@
             }
         }
 
-        function clearDiceLog() {
-            state.diceHistory = [];
-            state.chatMessages = state.chatMessages.filter(m => m.kind !== 'dice');
-            renderDiceUI();
-            renderChatAndDiceFeed();
-        }
-        window.clearDiceLog = clearDiceLog;
-
         function clearChatAndDiceLog() {
             state.diceHistory = [];
             state.chatMessages = [];
             renderDiceUI();
             renderChatAndDiceFeed();
         }
-        window.clearChatAndDiceLog = clearChatAndDiceLog;
 
         function sendChatMessage(event) {
             if (event) event.preventDefault();
@@ -2506,87 +2509,6 @@
 
             if (input) input.value = '';
             appendChatMessage(msg, true);
-        }
-        window.sendChatMessage = sendChatMessage;
-
-        /* ==================== SPOSTAMENTO & RIDIMENSIONAMENTO CHAT CON MOUSE ==================== */
-        const chatBoxDrag = {
-            active: false,
-            offsetX: 0,
-            offsetY: 0
-        };
-
-        function resetChatBoxPositionAndSize() {
-            const box = document.getElementById('chatFloatingBox');
-            if (!box) return;
-            box.style.top = '72px';
-            box.style.bottom = '';
-            if (window.innerWidth < 1024) {
-                box.style.left = '38px';
-                box.style.width = `${Math.max(220, window.innerWidth - 50)}px`;
-                box.style.height = '250px';
-            } else {
-                box.style.left = '68px';
-                box.style.width = '310px';
-                box.style.height = '360px';
-            }
-            setChatBoxOpacity(95);
-            showToast('Posizione, dimensione e trasparenza della chat ripristinate', 'info');
-        }
-        window.resetChatBoxPositionAndSize = resetChatBoxPositionAndSize;
-
-        function setChatBoxOpacity(alphaPercent) {
-            const box = document.getElementById('chatFloatingBox');
-            const slider = document.getElementById('chatOpacitySlider');
-            const label = document.getElementById('chatOpacityValue');
-            const clampedAlpha = Math.min(100, Math.max(15, Number(alphaPercent) || 95));
-            const transparencyPct = Math.round(100 - clampedAlpha);
-
-            if (box) {
-                box.style.backgroundColor = 'rgba(2, 6, 23, 0.95)';
-                box.style.opacity = (clampedAlpha / 100).toFixed(2);
-            }
-            if (slider) {
-                slider.value = String(clampedAlpha);
-            }
-            if (label) {
-                label.textContent = `${transparencyPct}%`;
-            }
-        }
-        window.setChatBoxOpacity = setChatBoxOpacity;
-
-        function initChatBoxMouseInteractions() {
-            const box = document.getElementById('chatFloatingBox');
-            const handle = document.getElementById('chatDragHandle');
-            if (!box || !handle) return;
-
-            handle.addEventListener('pointerdown', (e) => {
-                if (e.button !== 0) return;
-                if (e.target && e.target.closest('button')) return;
-                const rect = box.getBoundingClientRect();
-                chatBoxDrag.active = true;
-                chatBoxDrag.offsetX = e.clientX - rect.left;
-                chatBoxDrag.offsetY = e.clientY - rect.top;
-                box.style.left = `${rect.left}px`;
-                box.style.top = `${rect.top}px`;
-                box.style.bottom = 'auto';
-                e.preventDefault();
-            });
-
-            window.addEventListener('pointermove', (e) => {
-                if (!chatBoxDrag.active) return;
-                const rect = box.getBoundingClientRect();
-                const maxLeft = Math.max(0, window.innerWidth - rect.width);
-                const maxTop = Math.max(56, window.innerHeight - rect.height);
-                const nextLeft = Math.min(Math.max(0, e.clientX - chatBoxDrag.offsetX), maxLeft);
-                const nextTop = Math.min(Math.max(56, e.clientY - chatBoxDrag.offsetY), maxTop);
-                box.style.left = `${nextLeft}px`;
-                box.style.top = `${nextTop}px`;
-            });
-
-            window.addEventListener('pointerup', () => {
-                chatBoxDrag.active = false;
-            });
         }
 
         function appendChatMessage(msg, broadcast) {
@@ -2649,69 +2571,98 @@
         function renderDiceUI() {
             const box = document.getElementById('lastDiceResultBox');
             const latest = state.diceHistory[0];
+            if (!box) return;
+            if (!latest) {
+                box.innerHTML = `
+                    <div class="text-[11px] text-slate-400">Nessun tiro ancora effettuato</div>
+                    <div class="text-base font-bold font-mono text-amber-300">—</div>
+                `;
+            } else {
+                const accent = latest.isCrit20
+                    ? 'text-emerald-400'
+                    : (latest.isFumble1 ? 'text-rose-400' : 'text-amber-300');
+                const tag = latest.isCrit20
+                    ? ' • CRITICO!'
+                    : (latest.isFumble1 ? ' • FALLIMENTO CRITICO!' : '');
+                box.innerHTML = `
+                    <div class="text-[11px] text-slate-400 truncate">${escapeHtml(latest.actor)} • ${escapeHtml(latest.formula)}${tag}</div>
+                    <div class="text-lg font-bold font-mono ${accent}">${latest.total}</div>
+                    <div class="text-[11px] font-mono text-slate-300">${escapeHtml(latest.detail)}</div>
+                `;
+            }
+        }
+
+        /* ==================== FINESTRA CHAT TRASCINABILE ==================== */
+        const chatBoxDrag = { active: false, offsetX: 0, offsetY: 0 };
+
+        function resetChatBoxPositionAndSize() {
+            const box = document.getElementById('chatFloatingBox');
+            if (!box) return;
+            box.style.top = '72px';
+            box.style.bottom = '';
+            if (window.innerWidth < 1024) {
+                box.style.left = '38px';
+                box.style.width = `${Math.max(220, window.innerWidth - 50)}px`;
+                box.style.height = '250px';
+            } else {
+                box.style.left = '68px';
+                box.style.width = '310px';
+                box.style.height = '360px';
+            }
+            setChatBoxOpacity(95);
+            showToast('Posizione, dimensione e trasparenza della chat ripristinate', 'info');
+        }
+
+        function setChatBoxOpacity(alphaPercent) {
+            const box = document.getElementById('chatFloatingBox');
+            const slider = document.getElementById('chatOpacitySlider');
+            const label = document.getElementById('chatOpacityValue');
+            const clampedAlpha = Math.min(100, Math.max(15, Number(alphaPercent) || 95));
+            const transparencyPct = Math.round(100 - clampedAlpha);
 
             if (box) {
-                if (!latest) {
-                    box.innerHTML = `
-                        <div class="text-[11px] text-slate-400">Nessun tiro ancora effettuato</div>
-                        <div class="text-base font-bold font-mono text-amber-300">—</div>
-                    `;
-                } else {
-                    const accent = latest.isCrit20
-                        ? 'text-emerald-400'
-                        : (latest.isFumble1 ? 'text-rose-400' : 'text-amber-300');
-                    const tag = latest.isCrit20
-                        ? ' • CRITICO!'
-                        : (latest.isFumble1 ? ' • FALLIMENTO CRITICO!' : '');
-                    box.innerHTML = `
-                        <div class="text-[11px] text-slate-400 truncate">${escapeHtml(latest.actor)} • ${escapeHtml(latest.formula)}${tag}</div>
-                        <div class="text-lg font-bold font-mono ${accent}">${latest.total}</div>
-                        <div class="text-[11px] font-mono text-slate-300">${escapeHtml(latest.detail)}</div>
-                    `;
-                }
+                box.style.backgroundColor = 'rgba(2, 6, 23, 0.95)';
+                box.style.opacity = (clampedAlpha / 100).toFixed(2);
             }
+            if (slider) slider.value = String(clampedAlpha);
+            if (label) label.textContent = `${transparencyPct}%`;
         }
 
-        function handleCanvasPointerUp() {
-            if (state.drawingWallStart && state.drawingWallCurrent) {
-                const a = state.drawingWallStart;
-                const b = state.drawingWallCurrent;
-                if (a.vx !== b.vx || a.vy !== b.vy) {
-                    state.walls.push({
-                        c1: a.vx,
-                        r1: a.vy,
-                        c2: b.vx,
-                        r2: b.vy,
-                        kind: state.activeTool === 'door' ? 'door' : 'wall',
-                        isOpen: false
-                    });
-                    commitActiveScenarioState(true);
-                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-                    if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
-                }
-            }
-            state.drawingWallStart = null;
-            state.drawingWallCurrent = null;
-            if (state.draggingTokenId) {
-                const movedTok = state.tokens.find(t => t.id === state.draggingTokenId);
-                if (movedTok) {
-                    commitActiveScenarioState(true);
-                    broadcastRoomMessage({
-                        type: 'TOKEN_MOVE',
-                        tokenId: movedTok.id,
-                        col: movedTok.col,
-                        row: movedTok.row
-                    });
-                    if (state.role === 'DM' && !state.joinedViaRoomCode) {
-                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-                    }
-                }
-            }
-            state.draggingTokenId = null;
-            state.panningCanvas = false;
-            drawCanvas();
+        function initChatBoxMouseInteractions() {
+            const box = document.getElementById('chatFloatingBox');
+            const handle = document.getElementById('chatDragHandle');
+            if (!box || !handle) return;
+
+            handle.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                if (e.target && e.target.closest('button')) return;
+                const rect = box.getBoundingClientRect();
+                chatBoxDrag.active = true;
+                chatBoxDrag.offsetX = e.clientX - rect.left;
+                chatBoxDrag.offsetY = e.clientY - rect.top;
+                box.style.left = `${rect.left}px`;
+                box.style.top = `${rect.top}px`;
+                box.style.bottom = 'auto';
+                e.preventDefault();
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!chatBoxDrag.active) return;
+                const rect = box.getBoundingClientRect();
+                const maxLeft = Math.max(0, window.innerWidth - rect.width);
+                const maxTop = Math.max(56, window.innerHeight - rect.height);
+                const nextLeft = Math.min(Math.max(0, e.clientX - chatBoxDrag.offsetX), maxLeft);
+                const nextTop = Math.min(Math.max(56, e.clientY - chatBoxDrag.offsetY), maxTop);
+                box.style.left = `${nextLeft}px`;
+                box.style.top = `${nextTop}px`;
+            });
+
+            window.addEventListener('pointerup', () => {
+                chatBoxDrag.active = false;
+            });
         }
 
+        /* ==================== CANVAS & GRIGLIA TATTICA ==================== */
         function getBaseCellSize() {
             const canvas = document.getElementById('vttCanvas');
             if (!canvas) return 44;
@@ -2766,6 +2717,7 @@
 
         function handleCanvasPointerDown(e) {
             const pos = screenToGrid(e.clientX, e.clientY);
+            const isEditorActive = state.role === 'DM' && !state.joinedViaRoomCode && Boolean(state.editorMode);
 
             if (e.button === 1 || e.shiftKey) {
                 state.panningCanvas = true;
@@ -2774,7 +2726,7 @@
                 return;
             }
 
-            if (state.role === 'DM' && !state.joinedViaRoomCode) {
+            if (isEditorActive) {
                 if (state.activeTool === 'wall' || state.activeTool === 'door') {
                     state.drawingWallStart = { vx: pos.vx, vy: pos.vy };
                     state.drawingWallCurrent = { vx: pos.vx, vy: pos.vy };
@@ -2793,7 +2745,6 @@
                 }
             }
 
-            // Controllo se si clicca una porta in modalità seleziona (DM)
             if (state.role === 'DM' && !state.joinedViaRoomCode && state.activeTool === 'select') {
                 const clickedTok = state.tokens.find(t => t.col === pos.col && t.row === pos.row);
                 if (!clickedTok) {
@@ -2810,7 +2761,6 @@
                 }
             }
 
-            // Selezione o trascinamento pedina
             const hitToken = [...state.tokens].reverse().find(t => t.col === pos.col && t.row === pos.row);
             if (hitToken) {
                 state.selectedTokenId = hitToken.id;
@@ -2860,7 +2810,7 @@
                     state.dragLastRow = pos.row;
                     const moved = stepTokenTowardTarget(tok, pos.col, pos.row);
                     if (moved) {
-                        if (state.pendingPlayerJoinPayload && state.pendingPlayerJoinPayload.heroToken && state.pendingPlayerJoinPayload.heroToken.id === tok.id) {
+                        if (state.pendingPlayerJoinPayload?.heroToken?.id === tok.id) {
                             state.pendingPlayerJoinPayload.heroToken.col = tok.col;
                             state.pendingPlayerJoinPayload.heroToken.row = tok.row;
                         }
@@ -2875,6 +2825,46 @@
                     }
                 }
             }
+        }
+
+        function handleCanvasPointerUp() {
+            if (state.drawingWallStart && state.drawingWallCurrent) {
+                const a = state.drawingWallStart;
+                const b = state.drawingWallCurrent;
+                if (a.vx !== b.vx || a.vy !== b.vy) {
+                    state.walls.push({
+                        c1: a.vx,
+                        r1: a.vy,
+                        c2: b.vx,
+                        r2: b.vy,
+                        kind: state.activeTool === 'door' ? 'door' : 'wall',
+                        isOpen: false
+                    });
+                    commitActiveScenarioState(true);
+                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
+                }
+            }
+            state.drawingWallStart = null;
+            state.drawingWallCurrent = null;
+            if (state.draggingTokenId) {
+                const movedTok = state.tokens.find(t => t.id === state.draggingTokenId);
+                if (movedTok) {
+                    commitActiveScenarioState(true);
+                    broadcastRoomMessage({
+                        type: 'TOKEN_MOVE',
+                        tokenId: movedTok.id,
+                        col: movedTok.col,
+                        row: movedTok.row
+                    });
+                    if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    }
+                }
+            }
+            state.draggingTokenId = null;
+            state.panningCanvas = false;
+            drawCanvas();
         }
 
         function changeZoom(delta) {
@@ -2930,7 +2920,6 @@
             ctx.save();
             ctx.translate(state.panX, state.panY);
 
-            // Sfondo scenario
             ctx.fillStyle = state.bgColor || '#111827';
             ctx.fillRect(0, 0, boardW, boardH);
 
@@ -2939,7 +2928,6 @@
                 ctx.drawImage(bgImg, 0, 0, boardW, boardH);
             }
 
-            // Griglia
             ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
             ctx.lineWidth = 1;
             for (let c = 0; c <= state.cols; c++) {
@@ -2957,19 +2945,18 @@
                 ctx.stroke();
             }
 
-            // Muri e Porte fisici
-            state.walls.forEach(w => {
-                const x1 = w.c1 * cell;
-                const y1 = w.r1 * cell;
-                const x2 = w.c2 * cell;
-                const y2 = w.r2 * cell;
+            state.walls.forEach(wLine => {
+                const x1 = wLine.c1 * cell;
+                const y1 = wLine.r1 * cell;
+                const x2 = wLine.c2 * cell;
+                const y2 = wLine.r2 * cell;
 
                 ctx.save();
                 ctx.lineCap = 'round';
-                if (w.kind === 'door') {
-                    ctx.strokeStyle = w.isOpen ? '#34d399' : '#fbbf24';
+                if (wLine.kind === 'door') {
+                    ctx.strokeStyle = wLine.isOpen ? '#34d399' : '#fbbf24';
                     ctx.lineWidth = Math.max(4, cell * 0.14);
-                    if (w.isOpen) ctx.setLineDash([cell * 0.2, cell * 0.2]);
+                    if (wLine.isOpen) ctx.setLineDash([cell * 0.2, cell * 0.2]);
                 } else {
                     ctx.strokeStyle = '#e2e8f0';
                     ctx.lineWidth = Math.max(5, cell * 0.16);
@@ -2981,7 +2968,6 @@
                 ctx.restore();
             });
 
-            // Anteprima muro/porta durante il trascinamento
             if (state.drawingWallStart && state.drawingWallCurrent) {
                 ctx.save();
                 ctx.strokeStyle = state.activeTool === 'door' ? '#fbbf24' : '#38bdf8';
@@ -2994,7 +2980,6 @@
                 ctx.restore();
             }
 
-            // Pedine
             state.tokens.forEach((t, idx) => {
                 const cx = (t.col + 0.5) * cell;
                 const cy = (t.row + 0.5) * cell;
@@ -3041,39 +3026,24 @@
                     ctx.fillText(initials, cx, cy);
                 }
 
-                // Etichetta nome
-            ctx.fillStyle = '#f8fafc';
-            ctx.font = `600 ${Math.max(10, Math.floor(cell * 0.22))}px Inter, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-            ctx.fillText(t.name, cx, cy + rad + cell * 0.08);
-            ctx.restore();
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = `600 ${Math.max(10, Math.floor(cell * 0.22))}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(t.name, cx, cy + rad + cell * 0.08);
+                ctx.restore();
             });
 
             ctx.restore();
             ctx.restore();
         }
 
-        function escapeHtml(str) {
-            return String(str || '').replace(/[&<>"']/g, m => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-            }[m]));
-        }
-
         /* ==================== INIZIALIZZAZIONE ==================== */
-        window.addEventListener('resize', resizeCanvasToContainer);
-        window.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-                pasteClipboardToken();
-            } else if (e.key === 'Delete' || e.key === 'Backspace') {
-                const tag = document.activeElement?.tagName;
-                if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-                    deleteSelectedToken();
-                }
-            }
-        });
-
-        window.onload = function () {
+        let appBooted = false;
+        function bootApp() {
+            if (appBooted) return;
+            appBooted = true;
+            state.scenarios = loadScenariosFromStorage();
             loadPreferences();
             updateLobbyRoomCodeDisplay();
             renderLobbyScenariosUI();
@@ -3081,8 +3051,10 @@
             renderChatAndDiceFeed();
             initChatBoxMouseInteractions();
             setChatBoxOpacity(95);
+
             const canvas = document.getElementById('vttCanvas');
-            if (canvas) {
+            if (canvas && !canvas.dataset.bound) {
+                canvas.dataset.bound = '1';
                 if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
                     const ro = new ResizeObserver(() => resizeCanvasToContainer());
                     ro.observe(canvas.parentElement);
@@ -3095,7 +3067,24 @@
                     changeZoom(e.deltaY < 0 ? 0.1 : -0.1);
                 }, { passive: false });
             }
-        };
+        }
+
+        window.addEventListener('resize', resizeCanvasToContainer);
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+                pasteClipboardToken();
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                const tag = document.activeElement?.tagName;
+                if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+                    deleteSelectedToken();
+                }
+            }
+        });
+        window.addEventListener('DOMContentLoaded', bootApp);
+        window.addEventListener('load', bootApp);
+        if (document.readyState === 'interactive' || document.readyState === 'complete') {
+            bootApp();
+        }
     </script>
 </body>
 </html>
