@@ -885,12 +885,16 @@
             const reader = new FileReader();
             reader.onload = async () => {
                 const rawUrl = String(reader.result || '');
-                let compressedBg = await compressImageDataUrl(rawUrl, 520, 0.65);
-                if (compressedBg && compressedBg.length > 140000) {
-                    compressedBg = await compressImageDataUrl(rawUrl, 360, 0.52);
+                let compressedBg = await compressImageDataUrl(rawUrl, 440, 0.62);
+                if (compressedBg && compressedBg.length > 110000) {
+                    compressedBg = await compressImageDataUrl(rawUrl, 320, 0.50);
+                }
+                if (compressedBg && compressedBg.length > 110000) {
+                    compressedBg = await compressImageDataUrl(rawUrl, 240, 0.45);
                 }
                 state.bgImageUrl = compressedBg || rawUrl;
                 bgImageCache.delete(state.bgImageUrl);
+                getBgImage(state.bgImageUrl);
                 commitActiveScenarioState(true);
                 drawCanvas();
                 broadcastRoomMessage({ type: 'BG_IMAGE_SYNC', bgImageUrl: state.bgImageUrl });
@@ -1557,6 +1561,15 @@
                                     roomCode: code,
                                     timestamp: Date.now()
                                 });
+                                if (state.bgImageUrl && state.bgImageUrl.length <= 140000) {
+                                    conn.send({
+                                        type: 'BG_IMAGE_SYNC',
+                                        bgImageUrl: state.bgImageUrl,
+                                        senderId: state.clientId,
+                                        roomCode: code,
+                                        timestamp: Date.now()
+                                    });
+                                }
                             } catch (_) {}
                         }
                     };
@@ -1709,7 +1722,7 @@
             commitActiveScenarioState(false);
             const lightweightScenarios = state.scenarios.map(s => ({
                 ...s,
-                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length < 150000) ? s.bgImageUrl : ''
+                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length <= 130000) ? s.bgImageUrl : ''
             }));
             return {
                 campaign: state.activeCampaign,
@@ -1733,6 +1746,8 @@
                 if (nextBg) {
                     bgImageCache.delete(nextBg);
                     getBgImage(nextBg);
+                } else {
+                    bgImageCache.clear();
                 }
                 commitActiveScenarioState(true);
                 drawCanvas();
@@ -1776,14 +1791,17 @@
                     const prevScen = state.scenarios[state.activeScenarioIndex];
                     const myPendingHero = state.pendingPlayerJoinPayload?.heroToken;
                     const myCurrentHero = getMyHeroToken();
+                    const isDmSender = state.joinedViaRoomCode;
                     state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS).map(incScen => {
                         const localMatch = state.scenarios.find(s => s.id === incScen.id) || prevScen;
-                        const mergedBg = incScen.bgImageUrl || localMatch?.bgImageUrl || '';
+                        const mergedBg = isDmSender
+                            ? (incScen.bgImageUrl || '')
+                            : (incScen.bgImageUrl || localMatch?.bgImageUrl || '');
                         const mergedTokens = (incScen.tokens || []).map(incTok => {
                             const localTok = localMatch?.tokens?.find(t => t.id === incTok.id);
                             return {
                                 ...incTok,
-                                photoUrl: incTok.photoUrl || localTok?.photoUrl || ''
+                                photoUrl: incTok.photoUrl || (isDmSender ? '' : (localTok?.photoUrl || ''))
                             };
                         });
                         return {
@@ -1795,6 +1813,7 @@
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
                     loadScenarioInstance(nextIdx);
                     if (state.bgImageUrl) {
+                        bgImageCache.delete(state.bgImageUrl);
                         getBgImage(state.bgImageUrl);
                     }
                     const heroToEnsure = myPendingHero || myCurrentHero;
