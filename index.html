@@ -1816,6 +1816,26 @@
             return false;
         }
 
+        function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+            const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+                (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+            return (
+                ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) &&
+                ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy)
+            );
+        }
+
+        function isSegmentBlockedBySolidBarrier(x1, y1, x2, y2) {
+            if (!Array.isArray(state.walls) || state.walls.length === 0) return false;
+            for (const w of state.walls) {
+                if (w.kind === 'door' && w.isOpen) continue;
+                if (segmentsIntersect(x1, y1, x2, y2, w.c1, w.r1, w.c2, w.r2)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         function stepTokenTowardTarget(token, targetCol, targetRow) {
             const clampedCol = Math.min(Math.max(0, Math.round(targetCol)), state.cols - 1);
             const clampedRow = Math.min(Math.max(0, Math.round(targetRow)), state.rows - 1);
