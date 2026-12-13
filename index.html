@@ -113,9 +113,21 @@ button { cursor: pointer; }
   padding: 0 5px; border-radius: 2px; white-space: nowrap;
 }
 #toolbar {
-  grid-area: canvas; align-self: end; justify-self: center;
-  z-index: 8; pointer-events: none; padding: 16px; position: relative;
+  position: fixed; z-index: 30; pointer-events: none; width: max-content; max-width: calc(100vw - 12px);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
+#toolbar > * { pointer-events: auto; }
+.dock {
+  display: flex; align-items: center; gap: 6px; pointer-events: auto;
+  background: var(--blues-900); color: #ddd; border: 1px solid var(--blues-100);
+  border-radius: 3px; padding: 2px 6px; box-shadow: var(--shadow);
+}
+.grip {
+  width: 28px; height: 22px; border: none; border-radius: 2px; cursor: grab;
+  background: var(--blues-700); color: #eee; font-size: 14px; line-height: 1;
+}
+.grip:active { cursor: grabbing; }
+.dock input[type="range"] { width: 72px; accent-color: var(--prime); }
 .toolbar { pointer-events: auto; position: relative; }
 .tip {
   position: absolute; left: 0; bottom: calc(100% + 4px);
@@ -138,10 +150,8 @@ button { cursor: pointer; }
     "zot zrt zrt zrt zin not grd msk mtg mrm msh mhi";
 }
 #layout[data-user="conn"] .tools {
-  grid-template-columns: repeat(7, 38px);
-  grid-template-areas:
-    "sel cut cop pst rul crc rct"
-    "zot zrt zrt zin con ply lne";
+  grid-template-columns: repeat(8, 38px);
+  grid-template-areas: "sel cut cop pst rul zot zrt zin";
 }
 .tools button {
   height: 38px; min-width: 38px; padding: 0;
@@ -172,7 +182,8 @@ button { cursor: pointer; }
 .tools button[data-tool="mask-remove"] { grid-area: mrm; }
 .tools button[data-tool="mask-show"] { grid-area: msh; }
 .tools button[data-tool="mask-hide"] { grid-area: mhi; }
-#layout[data-user="conn"] .tools button[data-host="1"] { display: none; }
+#layout[data-user="conn"] .tools button[data-host="1"],
+#layout[data-user="conn"] .tools button[data-draw="1"] { display: none !important; }
 .tools button[aria-pressed="true"] { background: var(--blues-500); color: var(--danger); }
 .tools button[aria-disabled="true"] { color: #666; cursor: default; }
 .tools button:not([aria-disabled="true"]):hover { background: var(--blues-500); }
@@ -407,6 +418,13 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
   .tools button[data-tool="rect"],
   .tools button[data-tool="cone"],
   .tools button[data-tool="line"] { display: flex; }
+  #layout[data-user="conn"] .tools button[data-draw="1"] { display: none !important; }
+  #layout[data-user="conn"] .tools button[data-tool="cut"],
+  #layout[data-user="conn"] .tools button[data-tool="copy"],
+  #layout[data-user="conn"] .tools button[data-tool="paste"],
+  #layout[data-user="conn"] .tools button[data-tool="zoom-out"],
+  #layout[data-user="conn"] .tools button[data-tool="zoom-reset"],
+  #layout[data-user="conn"] .tools button[data-tool="zoom-in"] { display: flex; }
 }
 @media (max-aspect-ratio: 1/1) {
   #layout {
@@ -427,7 +445,6 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
   .panel[data-expanded="false"] { grid-template-rows: 40px; }
   .panel[data-expanded="false"] .panel-tabs { grid-row: 1; }
 }
-#toolbar { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #dice { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; align-items: center; }
 #dice button, #dice input {
   height: 32px; border-radius: 3px; border: 1px solid var(--blues-100);
@@ -438,7 +455,7 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
 #dice input { width: 46px; text-align: center; }
 #dice .lab { color: #ddd; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
 #chat {
-  position: absolute; left: 8px; bottom: 8px; z-index: 8; width: min(300px, calc(100% - 16px));
+  position: fixed; z-index: 30; width: min(300px, calc(100vw - 16px));
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none;
 }
 #chat > * { pointer-events: auto; }
@@ -480,11 +497,14 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
     <div id="playercard"></div>
     <div id="banner" class="banner"></div>
     <div id="toast" hidden></div>
-    <div id="chat"></div>
   </div>
-  <div id="toolbar"><div id="dice"></div><div id="toolslot"></div></div>
+  <div id="toolbar">
+    <div class="dock"><button type="button" class="grip" data-drag="toolbar" title="Drag">⠿</button><input type="range" min="25" max="100" value="100" data-opacity="toolbar" aria-label="Opacity"></div>
+    <div id="dice"></div><div id="toolslot"></div>
+  </div>
   <div id="panel"></div>
 </div>
+<div id="chat"></div>
 <div id="floatmenu"></div>
 <div id="noteeditor"></div>
 <div id="modal"></div>
@@ -557,6 +577,7 @@ ft:'{n} ft.', ftBox:'{w} ft. × {h} ft.', editTitle:'Edit images', exit:'Exit', 
 deleteImage:'Delete', addScene:'Add scene', closeScene:'Close scene', collapse:'Collapse the panel', expand:'Expand the panel',
 credit:'Interface inspired by Ogres (AGPL-3.0). Online rooms use a public relay and a 4-digit code.',
 chat:'Chat', chatPlaceholder:'Message the table…', send:'Send', dice:'Dice', diceCount:'Qty', diceMod:'Mod',
+drag:'Drag', opacity:'Opacity',
 joinRoom:'Join with a code', join:'Join', joinPlaceholder:'0000', digits:'Enter a 4-digit code.',
 onlineFail:'Could not reach the online relay. Check your connection and try again.',
 onlineOn:'Online', connecting:'Connecting…', localWindow:'Local player window', leaveRoom:'Leave room',
@@ -622,6 +643,7 @@ ft:'{n} ft.', ftBox:'{w} ft. × {h} ft.', editTitle:'Modifica immagini', exit:'E
 deleteImage:'Elimina', addScene:'Aggiungi scena', closeScene:'Chiudi scena', collapse:'Comprimi il pannello', expand:'Espandi il pannello',
 credit:'Interfaccia ispirata a Ogres (AGPL-3.0). Le stanze online usano un relay pubblico e un codice di 4 cifre.',
 chat:'Chat', chatPlaceholder:'Scrivi al tavolo…', send:'Invia', dice:'Dadi', diceCount:'Qtà', diceMod:'Mod',
+drag:'Sposta', opacity:'Trasparenza',
 joinRoom:'Entra con un codice', join:'Entra', joinPlaceholder:'0000', digits:'Inserisci un codice di 4 cifre.',
 onlineFail:'Non riesco a raggiungere il relay online. Controlla la connessione e riprova.',
 onlineOn:'Online', connecting:'Connessione…', localWindow:'Finestra giocatore locale', leaveRoom:'Esci dalla stanza',
@@ -1099,6 +1121,7 @@ function maskCover(sc, x, y) { return enabledMasks(sc).some(m => pointInPoly(x, 
 function lightCover(sc, x, y) {
   return sc.tokens.some(tok => {
     if (tok.hidden && IS_PLAYER) return false;
+    if (IS_PLAYER && !(tok.flags && tok.flags.player)) return false;
     const r = lightR(tok);
     return r > 0 && Math.hypot(x - tok.x, y - tok.y) <= r;
   });
@@ -1110,10 +1133,10 @@ function playerSees(kind, o, sc) {
   const y = o.y != null ? o.y : o.cy != null ? o.cy : o.y1 != null ? (o.y1 + o.y2) / 2 : o.points ? o.points[0].y : 0;
   const inM = maskCover(sc, x, y);
   if (sc.lighting === 'revealed') return sc.masked ? inM : !inM;
-  const inL = lightCover(sc, x, y) || (kind === 'token' && o.light > 0);
+  const inL = lightCover(sc, x, y);
   if (sc.masked) return inL && inM;
   if (inM) return false;
-  if (sc.lighting === 'hidden') return inL;
+  if (sc.lighting === 'hidden' || sc.lighting === 'obscured') return inL;
   return true;
 }
 
@@ -1210,7 +1233,7 @@ function veilPaths(sc) {
 }
 function brightMask(sc) {
   if (!IS_PLAYER || sc.lighting === 'revealed') return '';
-  const lights = sc.tokens.filter(tok => !tok.hidden && lightR(tok) > 0);
+  const lights = sc.tokens.filter(tok => !tok.hidden && lightR(tok) > 0 && tok.flags && tok.flags.player);
   const masks = enabledMasks(sc);
   let inner = '<rect x="-20000" y="-20000" width="40000" height="40000" fill="black"/>';
   inner += lights.map(tok => '<circle cx="' + tok.x + '" cy="' + tok.y + '" r="' + lightR(tok) + '" fill="white"/>').join('');
@@ -1240,7 +1263,7 @@ function renderWorld() {
   if (!sc) { WORLD.innerHTML = ''; return; }
   const mb = mapBox(sc);
   const imgTag = mb ? '<image href="' + mb.img.url + '" x="0" y="0" width="' + mb.w + '" height="' + mb.h + '"/>' : '';
-  const dimOn = IS_PLAYER && sc.lighting === 'obscured';
+  const dimOn = false;
   const maskAttr = (!IS_PLAYER || sc.lighting === 'revealed') ? '' : ' mask="url(#vis-mask)"';
   const shapes = sc.shapes.filter(sh => playerSees('shape', sh, sc)).map(sh => drawShape(sh, sc)).join('');
   const props = sc.props.filter(p => playerSees('prop', p, sc)).map(p => {
@@ -1253,6 +1276,7 @@ function renderWorld() {
   const tokens = sc.tokens.filter(tok => playerSees('token', tok, sc)).map(tok => drawToken(tok, sc, suf)).join('');
   const notes = sc.notes.map(n => {
     if (IS_PLAYER && n.hidden) return '';
+    if (IS_PLAYER && (sc.lighting === 'obscured' || sc.lighting === 'hidden') && !lightCover(sc, n.x, n.y)) return '';
     return '<div class="note" style="position:absolute;left:' + (n.x - 14) + 'px;top:' + (n.y - 16) + 'px;width:28px;height:32px;color:#f4e7c5">' + ico('book', 28) + '</div>';
   }).join('');
   let preview = '';
@@ -1437,7 +1461,8 @@ function renderToolbar() {
     if (id === 'zoom-reset' && c.scale === 1) disabled = true;
     if (id === 'snap' && !state.session.open && !playerWin) disabled = true;
     const inner = id === 'zoom-reset' ? pct : ico(icon, id === 'reset' || id === 'snap' || id === 'grid' ? 22 : 18);
-    return '<button type="button" data-act="tool" data-tool="' + id + '" data-tip="' + tip + '" data-key="' + esc(key) + '" data-host="' + (host ? '1' : '0') + '" aria-pressed="' + pressed + '" aria-disabled="' + disabled + '">' + inner + '</button>';
+    const draw = (id === 'circle' || id === 'rect' || id === 'cone' || id === 'poly' || id === 'line') ? '1' : '0';
+    return '<button type="button" data-act="tool" data-tool="' + id + '" data-tip="' + tip + '" data-key="' + esc(key) + '" data-host="' + (host ? '1' : '0') + '" data-draw="' + draw + '" aria-pressed="' + pressed + '" aria-disabled="' + disabled + '">' + inner + '</button>';
   }).join('');
   const tip = tipName ? '<div class="tip">' + (document.querySelector('.tools button[data-tip="' + tipName + '"]') ? '' : '') + '</div>' : '<div class="tip" hidden></div>';
   document.getElementById('toolslot').innerHTML = '<div class="toolbar"><div class="tip" id="tip"></div><div class="tools" role="toolbar">' + buttons + '</div></div>';
@@ -1794,6 +1819,14 @@ function paint(opts) {
   renderNote();
   renderDice();
   renderChat();
+  if (!uiDrag) {
+    applyDock('toolbar', defaultToolbar);
+    applyDock('chat', defaultChat);
+  }
+  const grip = document.querySelector('#toolbar .grip');
+  if (grip) grip.title = t('drag');
+  const fade = document.querySelector('#toolbar [data-opacity="toolbar"]');
+  if (fade) fade.setAttribute('aria-label', t('opacity'));
 }
 function renderNote() {
   const el = document.getElementById('noteeditor');
@@ -2088,7 +2121,8 @@ function renderChat() {
   if (!root || !state) return;
   if (!root.querySelector('#chat-log') || root.dataset.lang !== state.lang) {
     root.dataset.lang = state.lang;
-    root.innerHTML = '<button type="button" class="chat-toggle" data-act="toggle-chat">' + esc(t('chat')) + ' <span id="chat-badge"></span></button>' +
+    root.innerHTML = '<div class="dock"><button type="button" class="grip" data-drag="chat" title="' + esc(t('drag')) + '">⠿</button><input type="range" min="25" max="100" value="100" data-opacity="chat" aria-label="' + esc(t('opacity')) + '"></div>' +
+      '<button type="button" class="chat-toggle" data-act="toggle-chat">' + esc(t('chat')) + ' <span id="chat-badge"></span></button>' +
       '<div id="chat-panel"' + (chatOpen ? '' : ' hidden') + '><div id="chat-log"></div>' +
       '<form id="chat-form"><input id="chat-input" maxlength="240" autocomplete="off" placeholder="' + esc(t('chatPlaceholder')) + '"><button class="btn" type="submit">' + esc(t('send')) + '</button></form></div>';
     document.getElementById('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); submitChat(); });
@@ -2255,6 +2289,7 @@ function setLang(lang) {
   paint();
 }
 function setTool(id) {
+  if (IS_PLAYER && (id === 'circle' || id === 'rect' || id === 'cone' || id === 'poly' || id === 'line')) return;
   if (id === 'cut') return doCopy(true);
   if (id === 'copy') return doCopy(false);
   if (id === 'paste') return doPaste();
@@ -2297,6 +2332,7 @@ function doPaste() {
   const sc = active();
   const items = [];
   state.clipboard.forEach(entry => {
+    if (IS_PLAYER && entry.kind === 'shape') return;
     const obj = structuredClone(entry.obj);
     obj.id = uid();
     if (obj.x != null) { obj.x += CELL; obj.y += CELL; }
@@ -2480,7 +2516,73 @@ async function resetAll() {
 }
 
 document.body.addEventListener('click', onClick);
+function loadDock(id, fallback) {
+  try {
+    const saved = JSON.parse(localStorage.getItem('ogres-dock-' + id) || 'null');
+    if (saved && typeof saved.x === 'number') return saved;
+  } catch (err) { /* ignore */ }
+  return fallback();
+}
+function saveDock(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  localStorage.setItem('ogres-dock-' + id, JSON.stringify({
+    x: parseFloat(el.style.left) || 0,
+    y: parseFloat(el.style.top) || 0,
+    opacity: parseFloat(el.style.opacity || '1')
+  }));
+}
+function applyDock(id, fallback) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const saved = loadDock(id, fallback);
+  el.style.left = saved.x + 'px';
+  el.style.top = saved.y + 'px';
+  el.style.opacity = String(saved.opacity == null ? 1 : saved.opacity);
+  const range = el.querySelector('[data-opacity="' + id + '"]');
+  if (range) range.value = String(Math.round((saved.opacity == null ? 1 : saved.opacity) * 100));
+}
+function defaultToolbar() {
+  const el = document.getElementById('toolbar');
+  const w = el ? el.offsetWidth : 500;
+  const h = el ? el.offsetHeight : 140;
+  return { x: Math.max(8, (window.innerWidth - w) / 2), y: Math.max(8, window.innerHeight - h - 12), opacity: 1 };
+}
+function defaultChat() {
+  return { x: 12, y: Math.max(12, window.innerHeight - 280), opacity: 1 };
+}
+let uiDrag = null;
+document.addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('[data-drag]');
+  if (!handle) return;
+  const el = document.getElementById(handle.dataset.drag);
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  uiDrag = { id: handle.dataset.drag, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+  e.preventDefault();
+});
+document.addEventListener('pointermove', (e) => {
+  if (!uiDrag) return;
+  const el = document.getElementById(uiDrag.id);
+  if (!el) return;
+  const x = clamp(e.clientX - uiDrag.dx, 0, Math.max(0, window.innerWidth - 48));
+  const y = clamp(e.clientY - uiDrag.dy, 0, Math.max(0, window.innerHeight - 48));
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+});
+document.addEventListener('pointerup', () => {
+  if (!uiDrag) return;
+  saveDock(uiDrag.id);
+  uiDrag = null;
+});
 document.body.addEventListener('input', e => {
+  if (e.target.dataset && e.target.dataset.opacity) {
+    const id = e.target.dataset.opacity;
+    const el = document.getElementById(id);
+    if (el) el.style.opacity = String(Number(e.target.value) / 100);
+    saveDock(id);
+    return;
+  }
   const el = e.target;
   const field = el.dataset.field;
   if (field === 'scene-name') {
@@ -2544,7 +2646,7 @@ document.body.addEventListener('focusout', e => {
 
 VIEW.addEventListener('pointerdown', e => {
   if (e.button !== 0 && e.button !== 1) return;
-  if (e.target.closest('#floatmenu, #noteeditor, #playercard, #modal, #banner')) return;
+  if (e.target.closest('#floatmenu, #noteeditor, #playercard, #modal, #banner, #chat, #toolbar')) return;
   VIEW.setPointerCapture(e.pointerId);
   const w = toWorld(e);
   const sc = active();
@@ -2724,6 +2826,7 @@ VIEW.addEventListener('pointerup', e => {
       changed({ panel: false }, { type: 'ruler', sceneId: sc.id, ruler: sc.ruler });
       return;
     }
+    if (IS_PLAYER) { renderWorld(); applyCamera(); return; }
     let obj = null;
     if (mode === 'circle') obj = { id: uid(), type: 'circle', cx: d.x0, cy: d.y0, r: Math.max(Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)), color: 'red', pattern: 'solid' };
     else if (mode === 'rect') obj = { id: uid(), type: 'rect', x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1), w: Math.abs(d.x1 - d.x0), h: Math.abs(d.y1 - d.y0), color: 'red', pattern: 'solid' };
@@ -2848,7 +2951,10 @@ window.addEventListener('keydown', e => {
   else if ((e.metaKey || e.ctrlKey) && key === '-') { e.preventDefault(); setTool('zoom-out'); }
   else if (!e.metaKey && !e.ctrlKey && '12345afgrstx'.includes(key) && key.length === 1) {
     const map = { s:'select', r:'ruler', '1':'circle', '2':'rect', '3':'cone', '4':'poly', '5':'line', a:'note', g:'grid', f:'mask', t:'mask-toggle', x:'mask-remove' };
-    if (map[key]) setTool(map[key]);
+    if (map[key]) {
+      if (IS_PLAYER && (map[key] === 'circle' || map[key] === 'rect' || map[key] === 'cone' || map[key] === 'poly' || map[key] === 'line')) return;
+      setTool(map[key]);
+    }
   } else if (key === 'escape') {
     selection = []; polyPts = []; polyCursor = null; mode = 'select'; noteId = null; menuForm = null;
     if (active()) active().ruler = null;
