@@ -568,6 +568,76 @@
         const STORAGE_KEY_PREFS = 'aethertable_vtt_prefs_v3';
         const STORAGE_KEY_SCENARIOS = 'aethertable_vtt_scenarios_v3';
 
+        const state = {
+            clientId: 'client_' + Math.random().toString(36).slice(2, 10),
+            roomCode: generateShortRoomCode(),
+            activeCampaign: 'Cronache di Aether',
+            scenarios: [],
+            activeScenarioIndex: 0,
+            role: 'DM',
+            joinedViaRoomCode: false,
+            localPlayerName: 'Dungeon Master',
+            participants: [],
+            cols: 24,
+            rows: 18,
+            bgColor: '#111827',
+            bgImageUrl: '',
+            tokens: [],
+            walls: [],
+            round: 1,
+            turnIndex: 0,
+            activeTool: 'select',
+            selectedTokenId: null,
+            clipboardToken: null,
+            draggingTokenId: null,
+            dragLastCol: 0,
+            dragLastRow: 0,
+            panningCanvas: false,
+            panStartX: 0,
+            panStartY: 0,
+            panX: 0,
+            panY: 0,
+            zoom: 1,
+            drawingWallStart: null,
+            drawingWallCurrent: null,
+            diceRollMode: 'normal',
+            diceHistory: [],
+            chatMessages: [],
+            pendingJoinHeroPhotoUrl: '',
+            pendingModalHeroPhotoUrl: '',
+            pendingPlayerJoinPayload: null
+        };
+        state.scenarios = createDefaultScenarios();
+        window.state = state;
+
+        const bgImageCache = new Map();
+        let peerInstance = null;
+        const peerConnections = new Map();
+        let hostConnection = null;
+        let roomBroadcastChannel = null;
+        let joinRetryInterval = null;
+
+        function updateNetworkStatus(text, statusType = 'connecting') {
+            const badge = document.getElementById('networkStatusBadge');
+            const dot = document.getElementById('networkStatusDot');
+            const label = document.getElementById('networkStatusText');
+            if (label) label.textContent = text;
+            if (dot) {
+                dot.className = 'h-1.5 w-1.5 rounded-full ' + (
+                    statusType === 'online' ? 'bg-emerald-400' :
+                    statusType === 'error' ? 'bg-rose-400' :
+                    'bg-amber-400'
+                );
+            }
+            if (badge) {
+                badge.className = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ' + (
+                    statusType === 'online' ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' :
+                    statusType === 'error' ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' :
+                    'bg-slate-800 border-slate-700 text-slate-300'
+                );
+            }
+        }
+
         let toastTimeout = null;
         function showToast(message, type = 'info') {
             window.lastToastMessage = message;
@@ -726,65 +796,48 @@
             } catch (_) {}
         }
 
-        /* ==================== STATO APPLICAZIONE ==================== */
-        const state = {
-            clientId: 'cli_' + Math.random().toString(36).slice(2, 10),
-            roomCode: generateShortRoomCode(),
-            activeCampaign: 'Cronache di Aether',
-            role: 'DM', // 'DM' oppure 'PLAYER'
-            joinedViaRoomCode: false, // true se entrato tramite codice stanza -> mai in modalità Master
-            localPlayerName: 'Dungeon Master',
-            participants: [], // max 10 giocatori { id, name, role: 'PLAYER', joinedViaCode }
-            scenarios: loadScenariosFromStorage(),
-            activeScenarioIndex: 0,
-            // Stato dell'istanza attiva dello scenario
-            cols: 24,
-            rows: 18,
-            bgColor: '#111827',
-            bgImageUrl: '',
-            tokens: [],
-            walls: [],
-            round: 1,
-            turnIndex: 0,
-            // Strumenti e vista
-            activeTool: 'select', // 'select', 'wall', 'door', 'erase'
-            selectedTokenId: null,
-            clipboardToken: null,
-            zoom: 1,
-            panX: 0,
-            panY: 0,
-            draggingTokenId: null,
-            dragLastCol: null,
-            dragLastRow: null,
-            panningCanvas: false,
-            panStartX: 0,
-            panStartY: 0,
-            drawingWallStart: null,
-            drawingWallCurrent: null,
-            pendingJoinHeroPhotoUrl: '',
-            // Stato lancio dadi e chat
-            diceRollMode: 'normal', // 'normal', 'adv', 'dis'
-            diceHistory: [],
-            chatMessages: []
-        };
+        function loadScenarioInstance(idx) {
+            if (!Array.isArray(state.scenarios) || state.scenarios.length === 0) {
+                state.scenarios = createDefaultScenarios();
+            }
+            const safeIdx = Math.min(Math.max(0, Number(idx) || 0), state.scenarios.length - 1);
+            state.activeScenarioIndex = safeIdx;
+            const scen = state.scenarios[safeIdx];
+            if (!scen) return;
 
-        const bgImageCache = new Map();
-        let roomBroadcastChannel = null;
-        let peerInstance = null;
-        const peerConnections = new Map();
-        let hostConnection = null;
-        let joinRetryInterval = null;
+            state.cols = Math.max(8, Math.min(60, Number(scen.cols) || 24));
+            state.rows = Math.max(8, Math.min(60, Number(scen.rows) || 18));
+            state.bgColor = String(scen.bgColor || '#111827');
+            state.bgImageUrl = typeof scen.bgImageUrl === 'string' ? scen.bgImageUrl : '';
+            state.tokens = Array.isArray(scen.tokens) ? JSON.parse(JSON.stringify(scen.tokens)) : [];
+            state.walls = Array.isArray(scen.walls) ? JSON.parse(JSON.stringify(scen.walls)) : [];
+            state.round = Math.max(1, Number(scen.round) || 1);
+            state.turnIndex = Math.max(0, Number(scen.turnIndex) || 0);
 
-        function updateNetworkStatus(label, status = 'connecting') {
-            const dot = document.getElementById('networkStatusDot');
-            const text = document.getElementById('networkStatusText');
-            if (text) text.textContent = label;
-            if (dot) {
-                dot.className = 'h-1.5 w-1.5 rounded-full ' + (
-                    status === 'online' ? 'bg-emerald-400' :
-                    status === 'error' ? 'bg-rose-400' :
-                    'bg-amber-400 animate-pulse'
-                );
+            updateGridSizeLabel();
+            populateActiveScenarioSelector();
+            renderInitiativeList();
+            updateSelectedTokenBar();
+            if (state.bgImageUrl) {
+                getBgImage(state.bgImageUrl);
+            }
+            drawCanvas();
+        }
+
+        function commitActiveScenarioState(persist = false) {
+            const scen = state.scenarios[state.activeScenarioIndex];
+            if (!scen) return;
+            scen.cols = state.cols;
+            scen.rows = state.rows;
+            scen.bgColor = state.bgColor;
+            scen.bgImageUrl = state.bgImageUrl;
+            scen.tokens = JSON.parse(JSON.stringify(state.tokens));
+            scen.walls = JSON.parse(JSON.stringify(state.walls));
+            scen.round = state.round;
+            scen.turnIndex = state.turnIndex;
+            if (persist) {
+                savePreferences();
+                saveScenariosToStorage();
             }
         }
 
@@ -2484,9 +2537,11 @@
         function getBaseCellSize() {
             const canvas = document.getElementById('vttCanvas');
             if (!canvas) return 44;
-            const byW = Math.floor((canvas.width - 40) / Math.max(1, state.cols));
-            const byH = Math.floor((canvas.height - 40) / Math.max(1, state.rows));
-            return Math.max(24, Math.min(72, Math.min(byW, byH) || 44));
+            const viewW = Math.max(200, canvas.clientWidth || canvas.width || 800);
+            const viewH = Math.max(200, canvas.clientHeight || canvas.height || 600);
+            const byW = Math.floor((viewW - 48) / Math.max(1, state.cols));
+            const byH = Math.floor((viewH - 48) / Math.max(1, state.rows));
+            return Math.max(22, Math.min(76, Math.min(byW, byH) || 44));
         }
 
         function screenToGrid(clientX, clientY) {
@@ -2495,7 +2550,7 @@
             const rect = canvas.getBoundingClientRect();
             const sx = clientX - rect.left - state.panX;
             const sy = clientY - rect.top - state.panY;
-            const cell = getBaseCellSize() * state.zoom;
+            const cell = Math.max(8, getBaseCellSize() * state.zoom);
             const vx = Math.min(Math.max(0, Math.round(sx / cell)), state.cols);
             const vy = Math.min(Math.max(0, Math.round(sy / cell)), state.rows);
             const col = Math.min(Math.max(0, Math.floor(sx / cell)), state.cols - 1);
@@ -2663,11 +2718,12 @@
             const canvas = document.getElementById('vttCanvas');
             if (!canvas || !canvas.parentElement) return;
             const rect = canvas.parentElement.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-                canvas.width = Math.floor(rect.width);
-                canvas.height = Math.floor(rect.height);
-                drawCanvas();
-            }
+            const w = Math.max(1, Math.floor(rect.width));
+            const h = Math.max(1, Math.floor(rect.height));
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+            drawCanvas();
         }
 
         function drawCanvas() {
@@ -2676,11 +2732,19 @@
             const ctx = canvas.getContext('2d');
             if (!ctx) return;
 
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = '#060911';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const w = Math.max(1, canvas.clientWidth || canvas.width || 800);
+            const h = Math.max(1, canvas.clientHeight || canvas.height || 600);
+            const scaleX = canvas.width / w;
+            const scaleY = canvas.height / h;
 
-            const cell = getBaseCellSize() * state.zoom;
+            ctx.save();
+            ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#060911';
+            ctx.fillRect(0, 0, w, h);
+
+            const cell = Math.max(8, getBaseCellSize() * state.zoom);
             const boardW = state.cols * cell;
             const boardH = state.rows * cell;
 
@@ -2799,12 +2863,15 @@
                 }
 
                 // Etichetta nome
-                ctx.fillStyle = '#f8fafc';
-                ctx.font = `600 ${Math.max(10, Math.floor(cell * 0.22))}px Inter, sans-serif`;
-                ctx.fillText(t.name, cx, cy + rad + cell * 0.2);
-                ctx.restore();
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = `600 ${Math.max(10, Math.floor(cell * 0.22))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillText(t.name, cx, cy + rad + cell * 0.08);
+            ctx.restore();
             });
 
+            ctx.restore();
             ctx.restore();
         }
 
@@ -2837,6 +2904,10 @@
             setChatBoxOpacity(95);
             const canvas = document.getElementById('vttCanvas');
             if (canvas) {
+                if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+                    const ro = new ResizeObserver(() => resizeCanvasToContainer());
+                    ro.observe(canvas.parentElement);
+                }
                 canvas.addEventListener('pointerdown', handleCanvasPointerDown);
                 window.addEventListener('pointermove', handleCanvasPointerMove);
                 window.addEventListener('pointerup', handleCanvasPointerUp);
