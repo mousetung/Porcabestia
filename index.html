@@ -877,17 +877,25 @@
 
         function getBgImage(url) {
             if (!url) return null;
-            if (bgImageCache.has(url)) {
-                const cached = bgImageCache.get(url);
+            const key = String(url);
+            if (bgImageCache.has(key)) {
+                const cached = bgImageCache.get(key);
                 return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
             }
             const img = new Image();
-            if (!String(url).startsWith('data:')) {
+            if (!key.startsWith('data:')) {
                 img.crossOrigin = 'anonymous';
             }
-            img.onload = () => drawCanvas();
-            img.src = url;
-            bgImageCache.set(url, img);
+            img.onload = () => {
+                if (state.bgImageUrl === key || state.tokens.some(t => t.photoUrl === key)) {
+                    drawCanvas();
+                }
+            };
+            img.onerror = () => {
+                bgImageCache.delete(key);
+            };
+            img.src = key;
+            bgImageCache.set(key, img);
             return null;
         }
 
@@ -948,6 +956,8 @@
                 if (compressedBg && compressedBg.length > 90000) {
                     compressedBg = await compressImageDataUrl(rawUrl, 200, 0.42);
                 }
+                const prevBg = state.bgImageUrl;
+                if (prevBg) bgImageCache.delete(prevBg);
                 state.bgImageUrl = compressedBg || rawUrl;
                 if (state.scenarios[state.activeScenarioIndex]) {
                     state.scenarios[state.activeScenarioIndex].bgImageUrl = state.bgImageUrl;
@@ -957,6 +967,7 @@
                 commitActiveScenarioState(true);
                 drawCanvas();
                 sendBgImageToAllPeers(state.bgImageUrl);
+                setTimeout(() => sendBgImageToAllPeers(state.bgImageUrl), 250);
                 broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 showToast('Immagine di sfondo caricata e condivisa', 'success');
             };
@@ -1755,9 +1766,15 @@
             if (hostConnection && hostConnection.open) {
                 try { hostConnection.send(envelope); } catch (_) {}
             }
-            peerConnections.forEach((conn) => {
-                if (conn && conn.open) {
-                    try { conn.send(envelope); } catch (_) {}
+            peerConnections.forEach((conn, peerId) => {
+                if (!conn || !conn.open) {
+                    peerConnections.delete(peerId);
+                    return;
+                }
+                try {
+                    conn.send(envelope);
+                } catch (_) {
+                    peerConnections.delete(peerId);
                 }
             });
         }
@@ -1773,7 +1790,8 @@
                 scenarios: lightweightScenarios,
                 activeScenarioIndex: state.activeScenarioIndex,
                 participants: state.participants,
-                chatMessages: state.chatMessages.slice(-80)
+                chatMessages: state.chatMessages.slice(-80),
+                syncSeq: Date.now() + Math.random()
             };
         }
 
@@ -1783,6 +1801,10 @@
 
             if (msg.type === 'BG_IMAGE_SYNC') {
                 const nextBg = typeof msg.bgImageUrl === 'string' ? msg.bgImageUrl : '';
+                const prevBg = state.bgImageUrl;
+                if (prevBg && prevBg !== nextBg) {
+                    bgImageCache.delete(prevBg);
+                }
                 state.bgImageUrl = nextBg;
                 if (state.scenarios[state.activeScenarioIndex]) {
                     state.scenarios[state.activeScenarioIndex].bgImageUrl = nextBg;
@@ -1790,8 +1812,6 @@
                 if (nextBg) {
                     bgImageCache.delete(nextBg);
                     getBgImage(nextBg);
-                } else {
-                    bgImageCache.clear();
                 }
                 commitActiveScenarioState(true);
                 drawCanvas();
@@ -1836,10 +1856,17 @@
                     const myPendingHero = state.pendingPlayerJoinPayload?.heroToken;
                     const myCurrentHero = getMyHeroToken();
                     const isDmSender = state.joinedViaRoomCode;
+                    const incActiveScen = msg.payload.scenarios[Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), msg.payload.scenarios.length - 1)];
+                    if (isDmSender && incActiveScen && typeof incActiveScen.bgImageUrl === 'string') {
+                        const prevBg = state.bgImageUrl;
+                        if (prevBg && prevBg !== incActiveScen.bgImageUrl) {
+                            bgImageCache.delete(prevBg);
+                        }
+                    }
                     state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS).map(incScen => {
                         const localMatch = state.scenarios.find(s => s.id === incScen.id) || prevScen;
                         const mergedBg = isDmSender
-                            ? (incScen.bgImageUrl || '')
+                            ? (typeof incScen.bgImageUrl === 'string' ? incScen.bgImageUrl : '')
                             : (incScen.bgImageUrl || localMatch?.bgImageUrl || '');
                         const mergedTokens = (incScen.tokens || []).map(incTok => {
                             const localTok = localMatch?.tokens?.find(t => t.id === incTok.id);
