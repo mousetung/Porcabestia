@@ -883,12 +883,13 @@
             const file = event.target?.files?.[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = () => {
-                state.bgImageUrl = String(reader.result || '');
+            reader.onload = async () => {
+                const compressedBg = await compressImageDataUrl(String(reader.result || ''), 640, 0.72);
+                state.bgImageUrl = compressedBg || String(reader.result || '');
                 commitActiveScenarioState(true);
                 drawCanvas();
                 broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-                showToast('Immagine di sfondo caricata', 'success');
+                showToast('Immagine di sfondo caricata e condivisa', 'success');
             };
             reader.readAsDataURL(file);
         }
@@ -1809,15 +1810,33 @@
                     if (tEl) tEl.textContent = state.activeCampaign;
                 }
                 if (Array.isArray(msg.payload.scenarios) && msg.payload.scenarios.length > 0) {
+                    const prevScen = state.scenarios[state.activeScenarioIndex];
                     const myPendingHero = state.pendingPlayerJoinPayload?.heroToken;
                     const myCurrentHero = getMyHeroToken();
-                    state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS);
+                    state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS).map(incScen => {
+                        const localMatch = state.scenarios.find(s => s.id === incScen.id) || prevScen;
+                        const mergedBg = incScen.bgImageUrl || localMatch?.bgImageUrl || '';
+                        const mergedTokens = (incScen.tokens || []).map(incTok => {
+                            const localTok = localMatch?.tokens?.find(t => t.id === incTok.id);
+                            return {
+                                ...incTok,
+                                photoUrl: incTok.photoUrl || localTok?.photoUrl || ''
+                            };
+                        });
+                        return {
+                            ...incScen,
+                            bgImageUrl: mergedBg,
+                            tokens: mergedTokens
+                        };
+                    });
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
                     loadScenarioInstance(nextIdx);
                     const heroToEnsure = myPendingHero || myCurrentHero;
                     if (heroToEnsure && !state.tokens.some(t => t.id === heroToEnsure.id)) {
-                        state.tokens.push(heroToEnsure);
-                        state.selectedTokenId = heroToEnsure.id;
+                        const freePos = findFreeGridCell(heroToEnsure.col, heroToEnsure.row);
+                        const placedHero = { ...heroToEnsure, col: freePos.col, row: freePos.row };
+                        state.tokens.push(placedHero);
+                        state.selectedTokenId = placedHero.id;
                         commitActiveScenarioState(true);
                         updateSelectedTokenBar();
                         renderInitiativeList();
@@ -1825,7 +1844,7 @@
                         broadcastRoomMessage({
                             type: 'PLAYER_JOIN',
                             participant: { id: state.clientId, name: state.localPlayerName, role: 'PLAYER', joinedViaCode: true },
-                            heroToken: heroToEnsure
+                            heroToken: placedHero
                         });
                     } else if (myPendingHero && state.tokens.some(t => t.id === myPendingHero.id)) {
                         state.pendingPlayerJoinPayload = null;
@@ -1860,10 +1879,16 @@
                 if (msg.heroToken) {
                     const safeHero = {
                         ...msg.heroToken,
-                        photoUrl: (msg.heroToken.photoUrl && msg.heroToken.photoUrl.length < 60000) ? msg.heroToken.photoUrl : ''
+                        photoUrl: msg.heroToken.photoUrl || ''
                     };
                     const existingIdx = state.tokens.findIndex(t => t.id === safeHero.id);
                     if (existingIdx < 0) {
+                        const occ = new Set(state.tokens.map(t => `${t.col},${t.row}`));
+                        if (occ.has(`${safeHero.col},${safeHero.row}`)) {
+                            const freePos = findFreeGridCell(safeHero.col, safeHero.row);
+                            safeHero.col = freePos.col;
+                            safeHero.row = freePos.row;
+                        }
                         state.tokens.push(safeHero);
                         changed = true;
                     } else {
@@ -1871,6 +1896,7 @@
                         state.tokens[existingIdx] = {
                             ...currentTok,
                             ...safeHero,
+                            photoUrl: safeHero.photoUrl || currentTok.photoUrl || '',
                             col: currentTok.col,
                             row: currentTok.row
                         };
@@ -1899,10 +1925,17 @@
             } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
                 const tok = state.tokens.find(t => t.id === msg.tokenId);
                 if (tok) {
-                    tok.col = Number(msg.col);
-                    tok.row = Number(msg.row);
-                    commitActiveScenarioState(true);
-                    drawCanvas();
+                    const targetCol = Number(msg.col);
+                    const targetRow = Number(msg.row);
+                    const isOccupiedByOther = state.tokens.some(other =>
+                        other.id !== tok.id && other.col === targetCol && other.row === targetRow
+                    );
+                    if (!isOccupiedByOther) {
+                        tok.col = targetCol;
+                        tok.row = targetRow;
+                        commitActiveScenarioState(true);
+                        drawCanvas();
+                    }
                 } else {
                     broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
                 }
@@ -1942,9 +1975,14 @@
             let curRow = token.row;
             const steps = Math.max(Math.abs(clampedCol - curCol), Math.abs(clampedRow - curRow), 1);
 
+            const isCellOccupiedByOtherToken = (c, r) =>
+                state.tokens.some(other => other.id !== token.id && other.col === c && other.row === r);
+
             for (let i = 1; i <= steps; i++) {
                 const nextCol = Math.round(curCol + ((clampedCol - curCol) * i) / steps);
                 const nextRow = Math.round(curRow + ((clampedRow - curRow) * i) / steps);
+
+                if (nextCol === curCol && nextRow === curRow) continue;
 
                 const cx1 = curCol + 0.5;
                 const cy1 = curRow + 0.5;
@@ -1952,6 +1990,9 @@
                 const cy2 = nextRow + 0.5;
 
                 if (isSegmentBlockedBySolidBarrier(cx1, cy1, cx2, cy2)) {
+                    break;
+                }
+                if (isCellOccupiedByOtherToken(nextCol, nextRow)) {
                     break;
                 }
                 curCol = nextCol;
@@ -2752,12 +2793,20 @@
                 }
                 ctx.fill();
 
-                const initials = String(t.name || 'P').trim().slice(0, 2).toUpperCase();
-                ctx.fillStyle = '#090d16';
-                ctx.font = `bold ${Math.max(10, Math.floor(rad * 0.72))}px Inter, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(initials, cx, cy);
+                const portraitImg = getBgImage(t.photoUrl);
+                if (portraitImg) {
+                    ctx.save();
+                    ctx.clip();
+                    ctx.drawImage(portraitImg, cx - rad, cy - rad, rad * 2, rad * 2);
+                    ctx.restore();
+                } else {
+                    const initials = String(t.name || 'P').trim().slice(0, 2).toUpperCase();
+                    ctx.fillStyle = '#090d16';
+                    ctx.font = `bold ${Math.max(10, Math.floor(rad * 0.72))}px Inter, sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(initials, cx, cy);
+                }
 
                 // Etichetta nome
                 ctx.fillStyle = '#f8fafc';
