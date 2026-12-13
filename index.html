@@ -280,7 +280,7 @@
             </div>
 
             <!-- Selettore Scenario Indipendente -->
-            <div class="flex items-center gap-2 shrink-0">
+            <div id="activeMapSelectorContainer" class="flex items-center gap-2 shrink-0">
                 <span class="hidden md:inline text-xs text-slate-400"><i class="fa-solid fa-map mr-1 text-amber-400"></i>Scenario:</span>
                 <select id="activeMapSelector" onchange="switchActiveScenario(Number(this.value))" class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-2.5 py-1.5 text-xs font-medium text-white max-w-[180px] sm:max-w-[230px]"></select>
             </div>
@@ -1239,18 +1239,23 @@
             const toggleBtn = document.getElementById('roleToggleButton');
             const dmPanel = document.getElementById('dmControlsPanel');
             const saveAttBtn = document.getElementById('saveAttButton');
+            const mapSelContainer = document.getElementById('activeMapSelectorContainer');
+
+            const isDmActive = state.role === 'DM' && !state.joinedViaRoomCode;
 
             if (labelEl) labelEl.textContent = getRoleLabel(state.role);
             if (dmPanel) {
-                const showDm = state.role === 'DM' && !state.joinedViaRoomCode;
-                dmPanel.classList.toggle('hidden', !showDm);
-                if (showDm) dmPanel.open = true;
+                dmPanel.classList.toggle('hidden', !isDmActive);
+                if (isDmActive) dmPanel.open = true;
+            }
+            if (mapSelContainer) {
+                mapSelContainer.classList.toggle('hidden', !isDmActive);
             }
             if (saveAttBtn) saveAttBtn.classList.toggle('hidden', state.joinedViaRoomCode);
             if (toggleBtn) {
                 toggleBtn.classList.toggle('hidden', state.joinedViaRoomCode);
             }
-            if (state.role === 'DM' && !state.joinedViaRoomCode) {
+            if (isDmActive) {
                 populateOwnerSelects();
                 updateGridSizeLabel();
             }
@@ -1947,9 +1952,9 @@
                     broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 }
             } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
-                const tok = state.tokens.find(t => t.id === msg.tokenId);
                 const targetCol = Math.max(0, Math.min(state.cols - 1, Number(msg.col) || 0));
                 const targetRow = Math.max(0, Math.min(state.rows - 1, Number(msg.row) || 0));
+                const tok = state.tokens.find(t => t.id === msg.tokenId);
                 if (tok) {
                     const isOccupiedByOther = state.tokens.some(other =>
                         other.id !== tok.id && other.col === targetCol && other.row === targetRow
@@ -1957,16 +1962,23 @@
                     if (!isOccupiedByOther) {
                         tok.col = targetCol;
                         tok.row = targetRow;
-                        if (state.scenarios[state.activeScenarioIndex]) {
-                            const scenTok = state.scenarios[state.activeScenarioIndex].tokens?.find(st => st.id === tok.id);
-                            if (scenTok) {
-                                scenTok.col = targetCol;
-                                scenTok.row = targetRow;
-                            }
-                        }
-                        commitActiveScenarioState(true);
-                        drawCanvas();
                     }
+                }
+                if (state.scenarios[state.activeScenarioIndex]) {
+                    const scenTok = state.scenarios[state.activeScenarioIndex].tokens?.find(st => st.id === msg.tokenId);
+                    if (scenTok) {
+                        const scenOccupied = (state.scenarios[state.activeScenarioIndex].tokens || []).some(other =>
+                            other.id !== scenTok.id && other.col === targetCol && other.row === targetRow
+                        );
+                        if (!scenOccupied) {
+                            scenTok.col = targetCol;
+                            scenTok.row = targetRow;
+                        }
+                    }
+                }
+                if (tok) {
+                    commitActiveScenarioState(true);
+                    drawCanvas();
                 } else {
                     broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
                 }
@@ -2519,14 +2531,17 @@
             state.drawingWallCurrent = null;
             if (state.draggingTokenId) {
                 const movedTok = state.tokens.find(t => t.id === state.draggingTokenId);
-                if (movedTok && state.role === 'DM' && !state.joinedViaRoomCode) {
+                if (movedTok) {
+                    commitActiveScenarioState(true);
                     broadcastRoomMessage({
                         type: 'TOKEN_MOVE',
                         tokenId: movedTok.id,
                         col: movedTok.col,
                         row: movedTok.row
                     });
-                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    }
                 }
             }
             state.draggingTokenId = null;
