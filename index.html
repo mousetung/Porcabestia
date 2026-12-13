@@ -1675,16 +1675,25 @@
             const mapSelContainer = document.getElementById('activeMapSelectorContainer');
             const myHeroBtn = document.getElementById('myHeroButton');
 
-            const isDmActive = state.role === 'DM' && !state.joinedViaRoomCode;
+            const isPlayerView = state.role !== 'DM' || Boolean(state.joinedViaRoomCode);
+            if (isPlayerView) {
+                state.editorMode = false;
+                if (state.activeTool !== 'select') {
+                    state.activeTool = 'select';
+                }
+            }
+            const isDmActive = !isPlayerView;
             const isEditorActive = isDmActive && Boolean(state.editorMode);
 
             if (labelEl) labelEl.textContent = getRoleLabel(state.role);
             if (myHeroBtn) myHeroBtn.classList.toggle('hidden', isDmActive);
             if (editorToggleBtn) {
-                editorToggleBtn.classList.toggle('hidden', !isDmActive);
-                editorToggleBtn.className = isEditorActive
-                    ? 'rounded-xl bg-amber-500 hover:bg-amber-400 border border-amber-300 px-2.5 py-1.5 text-xs font-bold text-slate-950 shadow transition'
-                    : 'rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition';
+                editorToggleBtn.classList.toggle('hidden', isPlayerView);
+                editorToggleBtn.className = isPlayerView
+                    ? 'hidden'
+                    : (isEditorActive
+                        ? 'rounded-xl bg-amber-500 hover:bg-amber-400 border border-amber-300 px-2.5 py-1.5 text-xs font-bold text-slate-950 shadow transition'
+                        : 'rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-200 transition');
             }
             if (editorLabelEl) {
                 editorLabelEl.textContent = isEditorActive ? 'Esci da Editor' : 'Modalità Editor';
