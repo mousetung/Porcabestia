@@ -829,6 +829,9 @@
                 return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
             }
             const img = new Image();
+            if (!String(url).startsWith('data:')) {
+                img.crossOrigin = 'anonymous';
+            }
             img.onload = () => drawCanvas();
             img.src = url;
             bgImageCache.set(url, img);
@@ -885,19 +888,22 @@
             const reader = new FileReader();
             reader.onload = async () => {
                 const rawUrl = String(reader.result || '');
-                let compressedBg = await compressImageDataUrl(rawUrl, 440, 0.62);
-                if (compressedBg && compressedBg.length > 110000) {
-                    compressedBg = await compressImageDataUrl(rawUrl, 320, 0.50);
+                let compressedBg = await compressImageDataUrl(rawUrl, 360, 0.58);
+                if (compressedBg && compressedBg.length > 90000) {
+                    compressedBg = await compressImageDataUrl(rawUrl, 260, 0.48);
                 }
-                if (compressedBg && compressedBg.length > 110000) {
-                    compressedBg = await compressImageDataUrl(rawUrl, 240, 0.45);
+                if (compressedBg && compressedBg.length > 90000) {
+                    compressedBg = await compressImageDataUrl(rawUrl, 200, 0.42);
                 }
                 state.bgImageUrl = compressedBg || rawUrl;
+                if (state.scenarios[state.activeScenarioIndex]) {
+                    state.scenarios[state.activeScenarioIndex].bgImageUrl = state.bgImageUrl;
+                }
                 bgImageCache.delete(state.bgImageUrl);
                 getBgImage(state.bgImageUrl);
                 commitActiveScenarioState(true);
                 drawCanvas();
-                broadcastRoomMessage({ type: 'BG_IMAGE_SYNC', bgImageUrl: state.bgImageUrl });
+                sendBgImageToAllPeers(state.bgImageUrl);
                 broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 showToast('Immagine di sfondo caricata e condivisa', 'success');
             };
@@ -905,44 +911,24 @@
             event.target.value = '';
         }
 
-        function loadScenarioInstance(index) {
-            if (!Array.isArray(state.scenarios) || state.scenarios.length === 0) {
-                state.scenarios = createDefaultScenarios();
-            }
-            const safeIdx = Math.min(Math.max(0, Number(index) || 0), state.scenarios.length - 1);
-            state.activeScenarioIndex = safeIdx;
-            const scen = state.scenarios[safeIdx];
-
-            state.cols = Number(scen.cols) || 24;
-            state.rows = Number(scen.rows) || 18;
-            state.bgColor = scen.bgColor || '#111827';
-            state.bgImageUrl = scen.bgImageUrl || '';
-            state.tokens = Array.isArray(scen.tokens) ? JSON.parse(JSON.stringify(scen.tokens)) : [];
-            state.walls = Array.isArray(scen.walls) ? JSON.parse(JSON.stringify(scen.walls)) : [];
-            state.round = Number(scen.round) || 1;
-            state.turnIndex = Number(scen.turnIndex) || 0;
-            state.selectedTokenId = null;
-
-            updateGridSizeLabel();
-            populateActiveScenarioSelector();
-            renderInitiativeList();
-            updateSelectedTokenBar();
-            drawCanvas();
-        }
-
-        function commitActiveScenarioState(persist = true) {
-            const scen = state.scenarios[state.activeScenarioIndex];
-            if (!scen) return;
-            scen.cols = state.cols;
-            scen.rows = state.rows;
-            scen.bgColor = state.bgColor;
-            scen.bgImageUrl = state.bgImageUrl;
-            scen.tokens = JSON.parse(JSON.stringify(state.tokens));
-            scen.walls = JSON.parse(JSON.stringify(state.walls));
-            scen.round = state.round;
-            scen.turnIndex = state.turnIndex;
-            if (persist) {
-                saveScenariosToStorage();
+        function sendBgImageToAllPeers(bgUrl) {
+            const payload = {
+                type: 'BG_IMAGE_SYNC',
+                bgImageUrl: bgUrl || '',
+                senderId: state.clientId,
+                roomCode: sanitizeRoomCode(state.roomCode),
+                timestamp: Date.now()
+            };
+            try {
+                if (roomBroadcastChannel) roomBroadcastChannel.postMessage(payload);
+            } catch (_) {}
+            peerConnections.forEach((conn) => {
+                if (conn && conn.open) {
+                    try { conn.send(payload); } catch (_) {}
+                }
+            });
+            if (hostConnection && hostConnection.open) {
+                try { hostConnection.send(payload); } catch (_) {}
             }
         }
 
@@ -1561,7 +1547,7 @@
                                     roomCode: code,
                                     timestamp: Date.now()
                                 });
-                                if (state.bgImageUrl && state.bgImageUrl.length <= 140000) {
+                                if (state.bgImageUrl) {
                                     conn.send({
                                         type: 'BG_IMAGE_SYNC',
                                         bgImageUrl: state.bgImageUrl,
@@ -1722,7 +1708,7 @@
             commitActiveScenarioState(false);
             const lightweightScenarios = state.scenarios.map(s => ({
                 ...s,
-                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length <= 130000) ? s.bgImageUrl : ''
+                bgImageUrl: (s.bgImageUrl && s.bgImageUrl.length <= 120000) ? s.bgImageUrl : ''
             }));
             return {
                 campaign: state.activeCampaign,
@@ -1909,15 +1895,22 @@
                 }
             } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
                 const tok = state.tokens.find(t => t.id === msg.tokenId);
+                const targetCol = Math.max(0, Math.min(state.cols - 1, Number(msg.col) || 0));
+                const targetRow = Math.max(0, Math.min(state.rows - 1, Number(msg.row) || 0));
                 if (tok) {
-                    const targetCol = Number(msg.col);
-                    const targetRow = Number(msg.row);
                     const isOccupiedByOther = state.tokens.some(other =>
                         other.id !== tok.id && other.col === targetCol && other.row === targetRow
                     );
                     if (!isOccupiedByOther) {
                         tok.col = targetCol;
                         tok.row = targetRow;
+                        if (state.scenarios[state.activeScenarioIndex]) {
+                            const scenTok = state.scenarios[state.activeScenarioIndex].tokens?.find(st => st.id === tok.id);
+                            if (scenTok) {
+                                scenTok.col = targetCol;
+                                scenTok.row = targetRow;
+                            }
+                        }
                         commitActiveScenarioState(true);
                         drawCanvas();
                     }
@@ -2471,6 +2464,18 @@
             }
             state.drawingWallStart = null;
             state.drawingWallCurrent = null;
+            if (state.draggingTokenId) {
+                const movedTok = state.tokens.find(t => t.id === state.draggingTokenId);
+                if (movedTok && state.role === 'DM' && !state.joinedViaRoomCode) {
+                    broadcastRoomMessage({
+                        type: 'TOKEN_MOVE',
+                        tokenId: movedTok.id,
+                        col: movedTok.col,
+                        row: movedTok.row
+                    });
+                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                }
+            }
             state.draggingTokenId = null;
             state.panningCanvas = false;
             drawCanvas();
