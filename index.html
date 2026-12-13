@@ -1755,6 +1755,11 @@
                         updateSelectedTokenBar();
                         renderInitiativeList();
                         drawCanvas();
+                    } else if (myPendingHero && state.tokens.some(t => t.id === myPendingHero.id)) {
+                        // Il DM ha confermato la presenza della pedina: interrompi il reinvio della posizione iniziale
+                        state.pendingPlayerJoinPayload = null;
+                        clearInterval(joinRetryInterval);
+                        joinRetryInterval = null;
                     }
                 }
                 if (Array.isArray(msg.payload.participants)) {
@@ -1778,7 +1783,14 @@
                         state.tokens.push(msg.heroToken);
                         changed = true;
                     } else {
-                        state.tokens[existingIdx] = { ...state.tokens[existingIdx], ...msg.heroToken };
+                        // Mantieni le coordinate attuali (col, row) se la pedina è già stata spostata
+                        const currentTok = state.tokens[existingIdx];
+                        state.tokens[existingIdx] = {
+                            ...currentTok,
+                            ...msg.heroToken,
+                            col: currentTok.col,
+                            row: currentTok.row
+                        };
                     }
                     commitActiveScenarioState(true);
                     renderInitiativeList();
@@ -1799,31 +1811,6 @@
                     drawCanvas();
                 } else if (state.role !== 'DM') {
                     broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
-                }
-            } else if (msg.type === 'REQUEST_FULL_SYNC') {
-                if (state.role === 'DM' && !state.joinedViaRoomCode) {
-                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
-                }
-            } else if (msg.type === 'DICE_ROLL' && msg.entry) {
-                appendDiceHistoryEntry(msg.entry, false);
-            } else if (msg.type === 'CHAT_MSG' && msg.message) {
-                appendChatMessage(msg.message, false);
-            }
-        }
-
-        /* ==================== COLLISIONI FISICHE CON MURI E PORTE ==================== */
-        function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
-            const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
-                (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
-            return (ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy)) &&
-                   (ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy));
-        }
-
-        function isSegmentBlockedBySolidBarrier(x1, y1, x2, y2) {
-            for (const w of state.walls) {
-                if (w.kind === 'door' && w.isOpen) continue;
-                if (segmentsIntersect(x1, y1, x2, y2, w.c1, w.r1, w.c2, w.r2)) {
-                    return true;
                 }
             }
             return false;
@@ -2490,6 +2477,10 @@
                     state.dragLastRow = pos.row;
                     const moved = stepTokenTowardTarget(tok, pos.col, pos.row);
                     if (moved) {
+                        if (state.pendingPlayerJoinPayload && state.pendingPlayerJoinPayload.heroToken && state.pendingPlayerJoinPayload.heroToken.id === tok.id) {
+                            state.pendingPlayerJoinPayload.heroToken.col = tok.col;
+                            state.pendingPlayerJoinPayload.heroToken.row = tok.row;
+                        }
                         commitActiveScenarioState(true);
                         drawCanvas();
                         broadcastRoomMessage({
