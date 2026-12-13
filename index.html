@@ -1063,14 +1063,18 @@
         }
 
         function buildRoomSyncSnapshot() {
-            const safeScenarios = (state.scenarios || []).slice(0, MAX_SCENARIOS).map(scen => ({
+            const currentActiveScen = state.scenarios?.[state.activeScenarioIndex];
+            const activeBg = String(state.bgImageUrl || currentActiveScen?.bgImageUrl || '');
+            const safeScenarios = (state.scenarios || []).slice(0, MAX_SCENARIOS).map((scen, idx) => ({
                 id: String(scen.id || ''),
                 name: String(scen.name || 'Scenario'),
                 theme: String(scen.theme || 'dungeon'),
                 cols: Math.max(8, Math.min(60, Number(scen.cols) || 24)),
                 rows: Math.max(8, Math.min(60, Number(scen.rows) || 18)),
                 bgColor: String(scen.bgColor || '#111827'),
-                bgImageUrl: '',
+                bgImageUrl: idx === state.activeScenarioIndex
+                    ? (activeBg.length <= 260000 ? activeBg : '')
+                    : (typeof scen.bgImageUrl === 'string' && scen.bgImageUrl.length <= 260000 ? scen.bgImageUrl : ''),
                 tokens: Array.isArray(scen.tokens)
                     ? scen.tokens.map(t => ({
                         ...t,
@@ -1982,9 +1986,10 @@
                     }
                     state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS).map(incScen => {
                         const localMatch = state.scenarios.find(s => s.id === incScen.id) || prevScen;
+                        const hasExplicitBgField = Object.prototype.hasOwnProperty.call(incScen, 'bgImageUrl') && typeof incScen.bgImageUrl === 'string';
                         const mergedBg = isDmSender
-                            ? (typeof incScen.bgImageUrl === 'string' ? incScen.bgImageUrl : '')
-                            : (incScen.bgImageUrl || localMatch?.bgImageUrl || '');
+                            ? (hasExplicitBgField && incScen.bgImageUrl ? incScen.bgImageUrl : (localMatch?.bgImageUrl || state.bgImageUrl || ''))
+                            : (incScen.bgImageUrl || localMatch?.bgImageUrl || state.bgImageUrl || '');
                         const mergedTokens = (incScen.tokens || []).map(incTok => {
                             const localTok = localMatch?.tokens?.find(t => t.id === incTok.id);
                             return {
@@ -2000,9 +2005,15 @@
                     });
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
                     loadScenarioInstance(nextIdx);
+                    if (!state.bgImageUrl && prevScen?.bgImageUrl) {
+                        state.bgImageUrl = prevScen.bgImageUrl;
+                        if (state.scenarios[state.activeScenarioIndex]) {
+                            state.scenarios[state.activeScenarioIndex].bgImageUrl = state.bgImageUrl;
+                        }
+                    }
                     if (state.bgImageUrl) {
-                        bgImageCache.delete(state.bgImageUrl);
                         getBgImage(state.bgImageUrl);
+                        drawCanvas();
                     }
                     const heroToEnsure = myPendingHero || myCurrentHero;
                     if (heroToEnsure && !state.tokens.some(t => t.id === heroToEnsure.id)) {
@@ -2659,6 +2670,7 @@
                     });
                     commitActiveScenarioState(true);
                     broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
                 }
             }
             state.drawingWallStart = null;
@@ -2771,6 +2783,7 @@
                         commitActiveScenarioState(true);
                         drawCanvas();
                         broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                        if (state.bgImageUrl) sendBgImageToAllPeers(state.bgImageUrl);
                         showToast(door.isOpen ? 'Porta aperta' : 'Porta chiusa', 'info');
                         return;
                     }
