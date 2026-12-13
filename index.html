@@ -8,8 +8,9 @@
   This file is an independent recreation of the Ogres interface and tabletop
   features, written from scratch in HTML, CSS, and vanilla JavaScript.
   It is not a copy or derivative of the original ClojureScript source.
-  Server multiplayer (the original WebSocket room) is not included.
-  The separate player window stays in sync on this computer via BroadcastChannel.a
+  Online play uses a public MQTT relay and a 4-digit room code, so the file
+  can be hosted as a static page (for example GitHub Pages). A local player
+  window on the same computer still syncs through BroadcastChannel.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -426,6 +427,48 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
   .panel[data-expanded="false"] { grid-template-rows: 40px; }
   .panel[data-expanded="false"] .panel-tabs { grid-row: 1; }
 }
+#toolbar { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#dice { pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; align-items: center; }
+#dice button, #dice input {
+  height: 32px; border-radius: 3px; border: 1px solid var(--blues-100);
+  background: var(--blues-900); color: #f2f2f2; box-shadow: var(--shadow); font-size: 12px;
+}
+#dice button { min-width: 42px; padding: 0 8px; }
+#dice button:hover { color: var(--danger); }
+#dice input { width: 46px; text-align: center; }
+#dice .lab { color: #ddd; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+#chat {
+  position: absolute; left: 8px; bottom: 8px; z-index: 8; width: min(300px, calc(100% - 16px));
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none;
+}
+#chat > * { pointer-events: auto; }
+.chat-toggle {
+  background: var(--blues-900); color: #f2f2f2; border: 1px solid var(--blues-100);
+  border-radius: 3px; box-shadow: var(--shadow); padding: 4px 10px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+}
+#chat-badge:not(:empty) { background: var(--danger); border-radius: 8px; padding: 0 5px; margin-left: 4px; }
+#chat-panel {
+  width: 100%; background: var(--blues-900); color: #f2f2f2; border: 1px solid var(--blues-100);
+  border-radius: 3px; box-shadow: var(--shadow); display: flex; flex-direction: column; max-height: 220px;
+}
+#chat-log { overflow: auto; padding: 8px; font-size: 13px; min-height: 72px; }
+#chat-form { display: flex; gap: 4px; padding: 6px; border-top: 1px solid var(--blues-700); }
+#chat-form input { flex: 1; background: var(--blues-800); color: #fff; border: 1px solid var(--blues-100); border-radius: 2px; padding: 4px 6px; }
+.msg { margin: 0 0 6px; line-height: 1.3; }
+.msg .who { font-weight: 600; }
+.msg.dim { color: #aaa; }
+.msg.roll b { color: #f8e16f; }
+.msg.crit b { color: #95cf92; }
+.msg.fail b { color: #f4895f; }
+#toast {
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+  background: var(--blues-900); color: #fff; border: 1px solid var(--prime);
+  border-radius: 3px; padding: 8px 12px; z-index: 9; box-shadow: var(--shadow); font-size: 14px;
+}
+.join-row { display: flex; gap: 6px; align-items: center; }
+.join-row input { flex: 1; letter-spacing: .28em; font-size: 22px; text-align: center; }
+.code-xl { font-size: 34px; letter-spacing: .22em; line-height: 1.1; }
+.net-status { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--prime-900); }
 </style>
 </head>
 <body>
@@ -436,8 +479,10 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
     <div id="cursors"></div>
     <div id="playercard"></div>
     <div id="banner" class="banner"></div>
+    <div id="toast" hidden></div>
+    <div id="chat"></div>
   </div>
-  <div id="toolbar"></div>
+  <div id="toolbar"><div id="dice"></div><div id="toolslot"></div></div>
   <div id="panel"></div>
 </div>
 <div id="floatmenu"></div>
@@ -450,7 +495,10 @@ details p, details ol { font-size: 13px; margin: 6px 0; }
 <script>
 'use strict';
 const CELL = 70;
-const IS_PLAYER = new URLSearchParams(location.search).get('player') === '1';
+const PAGE = new URLSearchParams(location.search);
+const IS_LOCAL_PLAYER = PAGE.get('player') === '1';
+const JOIN_CODE = (PAGE.get('join') || '').replace(/\D/g, '').slice(0, 4);
+const IS_PLAYER = IS_LOCAL_PLAYER || JOIN_CODE.length === 4;
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
 const CLIENT = sessionStorage.getItem('ogres-client') || Math.random().toString(36).slice(2, 10);
 sessionStorage.setItem('ogres-client', CLIENT);
@@ -476,7 +524,7 @@ propsTitle:'Props', images:'Images',
 propsHint:'Props are images you upload from your computer and use in the scene as decoration, vehicles, or effects. Once placed within the scene, they can be resized, rotated, and moved around freely.',
 propsLock:'Locking props will prevent them from being accidentally moved around. To unlock them, select the prop and press Unlock. Removing images will also remove them from all scenes.',
 version:'Version', localBuild:'Local single-file build',
-versionBody:'This copy runs entirely in your browser and is modeled on Ogres 0.2.7. It does not contact a server. Pressing the button below deletes all local data and restores an empty table.',
+versionBody:'This copy runs in your browser and is modeled on Ogres 0.2.7. Online rooms use a public relay and a 4-digit code, which works when this page is on the web (for example GitHub Pages). Pressing the button below deletes all local data and restores an empty table.',
 deleteData:'Delete local data', confirmDelete:'Delete all your local data and restore this application to its original state?',
 backup:'Backup and restore',
 backupHelp:'Create a backup file that contains all your data and images. You can then use this file to restore your work on another computer or browser.',
@@ -484,12 +532,12 @@ createBackup:'Create backup', confirmBackup:'Backup your local data and images?'
 restoreHelp:'Select a backup file to restore your data and images. Restoring from a file will delete all your current data.',
 chooseFile:'Choose file', restore:'Restore', confirmRestore:'Delete all your local data and restore this application using the provided backup?',
 badBackup:'That file is not an Ogres backup.', language:'Language', english:'English', italian:'Italiano',
-multiplayerNote:'Server multiplayer is not included in this single-file copy. Open a player window on this computer; it stays in sync through a local channel. Friends on other machines cannot join.',
+multiplayerNote:'Start an online room and share the 4-digit code. Friends open this same page on the web (GitHub Pages works) and choose Join, or they open the shared link. A player window on this computer still stays in sync offline.',
 openPlayer:'Open player window', roomCode:'Room code',
-joinHelp:'Share this screen by opening the player window. There is no server room — the code {code} only labels this local session.',
+joinHelp:'Friends join with the code {code}, or open the shared link. The code is four digits.',
 shareCursors:'Share cursors', shareMine:'Share my cursor', share:'Share', quit:'Quit',
-copied:'Copied a note to the clipboard: this build has no online room. Open the player window from the host.',
-players:'Players', noPlayers:'No player window is connected.', you:'You', yourCharacter:'Your character',
+copied:'Link copied. Send it to your friends:',
+players:'Players', noPlayers:'No players connected yet.', you:'You', yourCharacter:'Your character',
 clickPortrait:'Click the portrait to edit', playerName:'Name', close:'Close', description:'Description',
 leave:'Leave', rollNpcs:'Roll NPCs', start:'Start', next:'Next', round:'Round {n}', hp:'HP',
 label:'Label', options:'Options', conditions:'Conditions', player:'Player', dead:'Dead', hide:'Hide', reveal:'Reveal', remove:'Remove',
@@ -507,7 +555,12 @@ gridHint:'Grid alignment tool.', maskHint:'Create a new mask.', maskToggle:'Togg
 maskRemove:'Remove a mask.', maskShow:'Reveal the entire scene.', maskHide:'Mask the entire scene.',
 ft:'{n} ft.', ftBox:'{w} ft. × {h} ft.', editTitle:'Edit images', exit:'Exit', noImages:'Select an image.',
 deleteImage:'Delete', addScene:'Add scene', closeScene:'Close scene', collapse:'Collapse the panel', expand:'Expand the panel',
-credit:'Interface inspired by Ogres (AGPL-3.0). This single-file build does not include server multiplayer.',
+credit:'Interface inspired by Ogres (AGPL-3.0). Online rooms use a public relay and a 4-digit code.',
+chat:'Chat', chatPlaceholder:'Message the table…', send:'Send', dice:'Dice', diceCount:'Qty', diceMod:'Mod',
+joinRoom:'Join with a code', join:'Join', joinPlaceholder:'0000', digits:'Enter a 4-digit code.',
+onlineFail:'Could not reach the online relay. Check your connection and try again.',
+onlineOn:'Online', connecting:'Connecting…', localWindow:'Local player window', leaveRoom:'Leave room',
+youJoined:'You are in room {code}. The host runs the table.', waitingRoom:'Waiting for the host of room {code}…',
 rotateLeft:'Rotate left', rotateRight:'Rotate right', bigger:'Bigger', smaller:'Smaller',
 blinded:'Blinded', charmed:'Charmed', deafened:'Deafened', exhausted:'Exhausted', frightened:'Frightened', grappled:'Grappled', incapacitated:'Incapacitated', invisible:'Invisible', paralyzed:'Paralyzed', petrified:'Petrified', poisoned:'Poisoned', prone:'Prone', restrained:'Restrained', stunned:'Stunned', unconscious:'Unconscious',
 initiativeTip:'Initiative', openLink:'Portrait', host:'Host', page:'Page',
@@ -536,7 +589,7 @@ propsTitle:'Oggetti', images:'Immagini',
 propsHint:'Gli oggetti sono immagini caricate dal computer e usate nella scena come decorazioni, veicoli o effetti. Una volta posati si possono ridimensionare, ruotare e spostare.',
 propsLock:'Bloccare un oggetto evita di spostarlo per sbaglio. Per sbloccarlo, selezionalo e premi Sblocca. Eliminare un’immagine la toglie anche da tutte le scene.',
 version:'Versione', localBuild:'Copia locale in un solo file',
-versionBody:'Questa copia funziona tutta nel browser ed è ispirata a Ogres 0.2.7. Non contatta alcun server. Il pulsante qui sotto cancella i dati locali e ripristina un tavolo vuoto.',
+versionBody:'Questa copia funziona nel browser ed è ispirata a Ogres 0.2.7. Le stanze online usano un relay pubblico e un codice di 4 cifre, e funzionano quando la pagina è sul web (per esempio GitHub Pages). Il pulsante qui sotto cancella i dati locali e ripristina un tavolo vuoto.',
 deleteData:'Cancella dati locali', confirmDelete:'Cancellare tutti i dati locali e riportare l’applicazione allo stato iniziale?',
 backup:'Backup e ripristino',
 backupHelp:'Crea un file di backup con dati e immagini. Puoi usarlo per riprendere il lavoro su un altro computer o browser.',
@@ -544,12 +597,12 @@ createBackup:'Crea backup', confirmBackup:'Salvare un backup di dati e immagini?
 restoreHelp:'Scegli un file di backup per ripristinare dati e immagini. Il ripristino cancella tutti i dati attuali.',
 chooseFile:'Scegli file', restore:'Ripristina', confirmRestore:'Cancellare i dati attuali e ripristinare dal backup scelto?',
 badBackup:'Quel file non è un backup di Ogres.', language:'Lingua', english:'English', italian:'Italiano',
-multiplayerNote:'Il multigiocatore via server non è incluso in questa copia. Apri una finestra giocatore su questo computer: resta sincronizzata tramite un canale locale. Gli amici su altri computer non possono entrare.',
+multiplayerNote:'Avvia una stanza online e condividi il codice di 4 cifre. Gli amici aprono questa stessa pagina sul web (va bene GitHub Pages) e scelgono Entra, oppure aprono il link. La finestra giocatore su questo computer resta sincronizzata anche offline.',
 openPlayer:'Apri finestra giocatore', roomCode:'Codice stanza',
-joinHelp:'Condividi la scena aprendo la finestra giocatore. Non c’è una stanza sul server: il codice {code} identifica solo questa sessione locale.',
+joinHelp:'Gli amici entrano con il codice {code}, oppure aprono il link condiviso. Il codice è di quattro cifre.',
 shareCursors:'Condividi i cursori', shareMine:'Condividi il mio cursore', share:'Condividi', quit:'Esci',
-copied:'Nota copiata: questa versione non ha una stanza online. Apri la finestra giocatore dall’host.',
-players:'Giocatori', noPlayers:'Nessuna finestra giocatore connessa.', you:'Tu', yourCharacter:'Il tuo personaggio',
+copied:'Link copiato. Invialo agli amici:',
+players:'Giocatori', noPlayers:'Nessun giocatore connesso.', you:'Tu', yourCharacter:'Il tuo personaggio',
 clickPortrait:'Clicca il ritratto per modificarlo', playerName:'Nome', close:'Chiudi', description:'Descrizione',
 leave:'Esci', rollNpcs:'Tira PNG', start:'Inizia', next:'Avanti', round:'Round {n}', hp:'PF',
 label:'Etichetta', options:'Opzioni', conditions:'Condizioni', player:'Giocatore', dead:'Morto', hide:'Nascondi', reveal:'Rivela', remove:'Rimuovi',
@@ -567,7 +620,12 @@ gridHint:'Strumento di allineamento griglia.', maskHint:'Crea una nuova maschera
 maskRemove:'Rimuovi una maschera.', maskShow:'Rivela l’intera scena.', maskHide:'Maschera l’intera scena.',
 ft:'{n} ft.', ftBox:'{w} ft. × {h} ft.', editTitle:'Modifica immagini', exit:'Esci', noImages:'Seleziona un’immagine.',
 deleteImage:'Elimina', addScene:'Aggiungi scena', closeScene:'Chiudi scena', collapse:'Comprimi il pannello', expand:'Espandi il pannello',
-credit:'Interfaccia ispirata a Ogres (AGPL-3.0). Questa copia non include il multigiocatore via server.',
+credit:'Interfaccia ispirata a Ogres (AGPL-3.0). Le stanze online usano un relay pubblico e un codice di 4 cifre.',
+chat:'Chat', chatPlaceholder:'Scrivi al tavolo…', send:'Invia', dice:'Dadi', diceCount:'Qtà', diceMod:'Mod',
+joinRoom:'Entra con un codice', join:'Entra', joinPlaceholder:'0000', digits:'Inserisci un codice di 4 cifre.',
+onlineFail:'Non riesco a raggiungere il relay online. Controlla la connessione e riprova.',
+onlineOn:'Online', connecting:'Connessione…', localWindow:'Finestra giocatore locale', leaveRoom:'Esci dalla stanza',
+youJoined:'Sei nella stanza {code}. L’host gestisce il tavolo.', waitingRoom:'In attesa dell’host della stanza {code}…',
 rotateLeft:'Ruota a sinistra', rotateRight:'Ruota a destra', bigger:'Più grande', smaller:'Più piccolo',
 blinded:'Accecato', charmed:'Affascinato', deafened:'Assordato', exhausted:'Esausto', frightened:'Spaventato', grappled:'Afferrato', incapacitated:'Inabile', invisible:'Invisibile', paralyzed:'Paralizzato', petrified:'Pietrificato', poisoned:'Avvelenato', prone:'Prono', restrained:'Trattenuto', stunned:'Stordito', unconscious:'Incosciente',
 initiativeTip:'Iniziativa', openLink:'Ritratto', host:'Host', page:'Pagina',
@@ -682,6 +740,7 @@ function defaultState() {
     tokenLib: [{ id: 'lib-default', imageId: 'img-default', public: true }],
     propLib: [], mapLib: [],
     images: { 'img-default': { id: 'img-default', name: 'Mark', url: BUILTIN, w: 128, h: 128, builtin: true } },
+    chat: [],
     session: { open: false, code: '', shareCursors: true, shareMine: true, players: [] }
   };
 }
@@ -694,6 +753,7 @@ function normalize(s) {
   s.propLib = s.propLib || [];
   s.mapLib = s.mapLib || [];
   s.images = s.images || {};
+  s.chat = Array.isArray(s.chat) ? s.chat : [];
   s.session = Object.assign({ open: false, code: '', shareCursors: true, shareMine: true, players: [] }, s.session || {});
   s.session.players = [];
   if (!s.images['img-default']) s.images['img-default'] = { id: 'img-default', name: 'Mark', url: BUILTIN, w: 128, h: 128, builtin: true };
@@ -765,6 +825,7 @@ function shared() {
     tokenLib: structuredClone(state.tokenLib),
     propLib: structuredClone(state.propLib),
     mapLib: structuredClone(state.mapLib),
+    chat: structuredClone(state.chat || []),
     session: structuredClone(state.session)
   };
 }
@@ -776,10 +837,10 @@ function touch(opts) {
 }
 function changed(opts, op) {
   if (IS_PLAYER) {
-    if (op && bc) {
+    if (op) {
       const msg = { type: 'edit', op: op };
       if (op.image) msg.image = op.image;
-      bc.postMessage(msg);
+      post(msg);
     }
     paint(opts || {});
     return;
@@ -787,10 +848,10 @@ function changed(opts, op) {
   touch(opts || {});
 }
 function broadcast() {
-  if (IS_PLAYER || !bc) return;
+  if (IS_PLAYER) return;
   const msg = { type: 'state', state: shared(), imagesRev: imagesRev };
   if (imagesRev !== lastSentImages) { msg.images = state.images; lastSentImages = imagesRev; }
-  try { bc.postMessage(msg); } catch (err) { console.warn(err); }
+  post(msg);
 }
 function broadcastSoon() { if (IS_PLAYER) return; clearTimeout(bcTimer); bcTimer = setTimeout(broadcast, 40); }
 function applyShared(next, images, force) {
@@ -809,6 +870,7 @@ function applyShared(next, images, force) {
   state.session.shareCursors = !next.session || next.session.shareCursors !== false;
   state.session.shareMine = !next.session || next.session.shareMine !== false;
   state.session.players = (next.session && next.session.players) || [];
+  if (Array.isArray(next.chat)) state.chat = next.chat;
   if (images) { Object.assign(state.images, images); }
   pruneSelection();
   if (newer) paint();
@@ -1373,12 +1435,12 @@ function renderToolbar() {
     if (id === 'zoom-out' && c.scale <= 0.15) disabled = true;
     if (id === 'zoom-in' && c.scale >= 4) disabled = true;
     if (id === 'zoom-reset' && c.scale === 1) disabled = true;
-    if (id === 'snap' && !state.session.open) disabled = true;
+    if (id === 'snap' && !state.session.open && !playerWin) disabled = true;
     const inner = id === 'zoom-reset' ? pct : ico(icon, id === 'reset' || id === 'snap' || id === 'grid' ? 22 : 18);
     return '<button type="button" data-act="tool" data-tool="' + id + '" data-tip="' + tip + '" data-key="' + esc(key) + '" data-host="' + (host ? '1' : '0') + '" aria-pressed="' + pressed + '" aria-disabled="' + disabled + '">' + inner + '</button>';
   }).join('');
   const tip = tipName ? '<div class="tip">' + (document.querySelector('.tools button[data-tip="' + tipName + '"]') ? '' : '') + '</div>' : '<div class="tip" hidden></div>';
-  document.getElementById('toolbar').innerHTML = '<div class="toolbar"><div class="tip" id="tip"></div><div class="tools" role="toolbar">' + buttons + '</div></div>';
+  document.getElementById('toolslot').innerHTML = '<div class="toolbar"><div class="tip" id="tip"></div><div class="tools" role="toolbar">' + buttons + '</div></div>';
 }
 function showTip(btn) {
   const el = document.getElementById('tip');
@@ -1482,8 +1544,9 @@ function panelFooter() {
       '<button type="button" class="btn primary" data-act="init-next">' + (started ? t('next') : t('start')) + '</button>';
   }
   if (state.panel === 'lobby') {
-    if (!state.session.open) return '<button type="button" class="btn primary" data-act="open-player">' + t('openPlayer') + '</button>';
-    return '<span class="btn" style="pointer-events:none">' + t('connected') + '</span>' +
+    if (IS_PLAYER) return '<button type="button" class="btn danger" data-act="leave-room">' + t('leaveRoom') + '</button>';
+    if (!state.session.open) return '<button type="button" class="btn primary" data-act="start-online">' + t('startOnline') + '</button>';
+    return '<button type="button" class="btn" data-act="local-window">' + t('localWindow') + '</button>' +
       '<button type="button" class="btn" data-act="share">' + t('share') + '</button>' +
       '<button type="button" class="btn danger" data-act="quit-session">' + t('quit') + '</button>';
   }
@@ -1586,11 +1649,14 @@ function panelLobby() {
     return '<div class="init-row"><div class="face" style="box-shadow:0 0 0 2px ' + sessionColor(p.color) + ';' + (img ? 'background-image:url(' + img.url + ')' : '') + '"></div><div class="who">' + esc(p.name || t('playerWord')) + '</div></div>';
   }).join('');
   const code = state.session.code || '----';
-  return '<h2>' + (state.session.open ? t('lobby') : t('online')) + '</h2>' +
-    (state.session.open ? '<fieldset><legend>' + t('roomCode') + '</legend><div style="font-size:28px;letter-spacing:.2em">' + esc(code) + '</div><p class="notice">' + t('joinHelp', { code: code }) + '</p></fieldset>' +
-      '<fieldset><legend>' + t('options') + '</legend>' + check('shareCursors', state.session.shareCursors, t('shareCursors')) + check('shareMine', state.session.shareMine, t('shareMine')) + '</fieldset>' +
-      '<fieldset><legend>' + t('players') + '</legend>' + (list || '<p>' + t('noPlayers') + '</p>') + '</fieldset>' : '') +
-    '<div class="notice">' + t('multiplayerNote') + '</div>';
+  const live = state.session.open;
+  const status = live ? '<div class="net-status">' + (room && room.ready ? t('onlineOn') : t('connecting')) + '</div>' : '';
+  const roomBox = live ? '<fieldset><legend>' + t('roomCode') + '</legend><div class="code-xl">' + esc(code) + '</div>' + status + '<p class="notice">' + t('joinHelp', { code: code }) + '</p></fieldset>' +
+      (IS_PLAYER ? '' : '<fieldset><legend>' + t('options') + '</legend>' + check('shareCursors', state.session.shareCursors, t('shareCursors')) + check('shareMine', state.session.shareMine, t('shareMine')) + '</fieldset>') +
+      '<fieldset><legend>' + t('players') + '</legend>' + (list || '<p>' + t('noPlayers') + '</p>') + '</fieldset>' : '';
+  const guest = IS_PLAYER ? '<div class="notice">' + t('youJoined', { code: code }) + '</div>' : '';
+  const joinBox = (!IS_PLAYER && !live) ? '<fieldset><legend>' + t('joinRoom') + '</legend><div class="join-row"><input type="text" inputmode="numeric" maxlength="4" data-field="join-code" placeholder="' + esc(t('joinPlaceholder')) + '" autocomplete="off"><button type="button" class="btn primary" data-act="join-room">' + t('join') + '</button></div></fieldset>' : '';
+  return '<h2>' + (live ? t('lobby') : t('online')) + '</h2>' + roomBox + guest + joinBox + '<div class="notice">' + t('multiplayerNote') + '</div>';
 }
 function sessionColor(name) {
   return { red:'#de324c', orange:'#f4895f', yellow:'#f8e16f', green:'#95cf92', blue:'#369acc', purple:'#9656a2' }[name] || '#369acc';
@@ -1726,6 +1792,8 @@ function paint(opts) {
   applyCamera();
   if (opts.card !== false) renderPlayerCard();
   renderNote();
+  renderDice();
+  renderChat();
 }
 function renderNote() {
   const el = document.getElementById('noteeditor');
@@ -1783,32 +1851,270 @@ function addPropImage(img) {
   changed({ world: false }, { type: 'lib-add', kind: 'prop', imageId: id, image: image });
 }
 function code4() {
-  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let s = '';
-  for (let i = 0; i < 4; i++) s += abc[Math.floor(Math.random() * abc.length)];
-  return s;
+  return String(Math.floor(Math.random() * 10000)).padStart(4, '0');
 }
-function openPlayer() {
+function joinLink(code) {
+  const u = new URL(location.href);
+  u.searchParams.delete('player');
+  u.searchParams.set('join', code);
+  return u.href;
+}
+function speakerName() {
+  if (!IS_PLAYER) return t('host');
+  return profile.name || t('playerWord');
+}
+function myColor() {
+  if (!IS_PLAYER) return 'green';
+  const me = (state.session.players || []).find(p => p.id === CLIENT);
+  if (me && me.color) return me.color;
+  const colors = ['red', 'orange', 'yellow', 'blue', 'purple'];
+  let h = 0;
+  for (let i = 0; i < CLIENT.length; i++) h = (h + CLIENT.charCodeAt(i)) % colors.length;
+  return colors[h];
+}
+const mqttText = new TextEncoder();
+const mqttRead = new TextDecoder();
+function mqttRem(n) {
+  const o = [];
+  do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; o.push(d); } while (n > 0);
+  return o;
+}
+function mqttStr(s) {
+  const b = mqttText.encode(s);
+  return [b.length >> 8, b.length & 255, ...b];
+}
+function mqttConnect(id) {
+  const body = [...mqttStr('MQTT'), 4, 0x02, 0, 30, ...mqttStr(id)];
+  return new Uint8Array([0x10, ...mqttRem(body.length), ...body]);
+}
+function mqttSubscribe(topic, pid) {
+  const body = [(pid >> 8) & 255, pid & 255, ...mqttStr(topic), 0];
+  return new Uint8Array([0x82, ...mqttRem(body.length), ...body]);
+}
+function mqttPublish(topic, payload) {
+  const p = mqttText.encode(payload);
+  const body = [...mqttStr(topic), ...p];
+  return new Uint8Array([0x30, ...mqttRem(body.length), ...body]);
+}
+function mqttPackets(buf) {
+  const u = new Uint8Array(buf);
+  const out = [];
+  let i = 0;
+  while (i < u.length) {
+    const type = u[i] >> 4;
+    let j = i + 1, mul = 1, len = 0, b = 0;
+    do { b = u[j++]; len += (b & 127) * mul; mul *= 128; } while (b & 128);
+    out.push({ type: type, rest: u.slice(j, j + len) });
+    i = j + len;
+  }
+  return out;
+}
+function mqttBody(rest) {
+  const rl = (rest[0] << 8) | rest[1];
+  return mqttRead.decode(rest.slice(2 + rl));
+}
+let room = null;
+let chatOpen = true;
+let unread = 0;
+function post(msg) {
+  if (!msg.from) msg.from = CLIENT;
+  if (bc) { try { bc.postMessage(msg); } catch (err) { /* ignore */ } }
+  if (room && room.ready && room.send) room.send(msg);
+}
+function ingest(text) {
+  let msg;
+  try { msg = JSON.parse(text); } catch (err) { return; }
+  if (msg.type === 'chunk') {
+    if (!room) return;
+    const bag = room.chunks[msg.id] || (room.chunks[msg.id] = { n: msg.n, parts: [] });
+    bag.parts[msg.i] = msg.part;
+    if (bag.parts.filter(part => part != null).length < bag.n) return;
+    const full = bag.parts.join('');
+    delete room.chunks[msg.id];
+    try { msg = JSON.parse(full); } catch (err) { return; }
+  }
+  if (msg.from === CLIENT) return;
+  onNetMessage(msg);
+}
+function closeRoom() {
+  if (!room) return;
+  const old = room;
+  old.manual = true;
+  room = null;
+  clearInterval(old.ping);
+  try { old.ws.close(); } catch (err) { /* ignore */ }
+}
+function connectRoom(code, role) {
+  if (room) {
+    const old = room;
+    old.manual = true;
+    room = null;
+    clearInterval(old.ping);
+    try { old.ws.close(); } catch (err) { /* ignore */ }
+  }
+  return new Promise((resolve, reject) => {
+    const topic = 'ogres/v1/' + code;
+    const ws = new WebSocket('wss://broker.hivemq.com:8884/mqtt', ['mqtt']);
+    ws.binaryType = 'arraybuffer';
+    const rec = { ws: ws, topic: topic, role: role, ready: false, code: code, chunks: {}, manual: false, send: null, ping: 0 };
+    room = rec;
+    const timer = setTimeout(() => {
+      if (!rec.ready) { rec.manual = true; try { ws.close(); } catch (err) { /* ignore */ } reject(new Error('timeout')); }
+    }, 8000);
+    ws.onopen = () => ws.send(mqttConnect('og' + CLIENT + Math.random().toString(36).slice(2, 6)));
+    ws.onmessage = (ev) => {
+      mqttPackets(ev.data).forEach(pkt => {
+        if (pkt.type === 2) ws.send(mqttSubscribe(topic, 1));
+        else if (pkt.type === 9) { rec.ready = true; clearTimeout(timer); resolve(); }
+        else if (pkt.type === 3) ingest(mqttBody(pkt.rest));
+      });
+    };
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      clearInterval(rec.ping);
+      if (rec.manual) return;
+      rec.manual = true;
+      if (state && state.session && state.session.open && state.session.code === rec.code) {
+        setTimeout(() => { connectRoom(rec.code, rec.role).catch(() => {}); }, 1200);
+      }
+    };
+    rec.ping = setInterval(() => { if (ws.readyState === 1) ws.send(new Uint8Array([0xC0, 0])); }, 20000);
+    rec.send = (obj) => {
+      if (!rec.ready || ws.readyState !== 1) return;
+      const raw = JSON.stringify(obj);
+      const size = 12000;
+      if (raw.length <= size) { ws.send(mqttPublish(topic, raw)); return; }
+      const id = uid();
+      const n = Math.ceil(raw.length / size);
+      for (let i = 0; i < n; i++) {
+        ws.send(mqttPublish(topic, JSON.stringify({ type: 'chunk', from: CLIENT, id: id, i: i, n: n, part: raw.slice(i * size, (i + 1) * size) })));
+      }
+    };
+  });
+}
+async function startOnline() {
+  if (!/^\d{4}$/.test(state.session.code || '')) state.session.code = code4();
+  setBanner(t('connecting'));
+  renderPanel();
+  try {
+    await connectRoom(state.session.code, 'host');
+    state.session.open = true;
+    setBanner('');
+    changed();
+  } catch (err) {
+    setBanner('');
+    alert(t('onlineFail'));
+    renderPanel();
+  }
+}
+function openLocal() {
   const url = new URL(location.href);
+  url.searchParams.delete('join');
   url.searchParams.set('player', '1');
   playerWin = window.open(url.href, 'ogres-player', 'popup=yes,width=1280,height=800');
-  if (!playerWin) { alert(t('popBlocked')); return; }
-  state.session.open = true;
-  if (!state.session.code) state.session.code = code4();
-  changed();
-  setTimeout(broadcast, 200);
+  if (!playerWin) alert(t('popBlocked'));
 }
 function hello() {
-  if (!bc) return;
-  bc.postMessage({ type: 'hello', id: CLIENT, name: profile.name, imageId: profile.imageId || null });
+  post({ type: 'hello', id: CLIENT, name: speakerName(), imageId: profile.imageId || null, role: IS_PLAYER ? 'player' : 'host' });
 }
+let cursorAt = 0;
 function sendCursor(e) {
-  if (!bc || !state.session.open) return;
+  if (!state.session.open) return;
   if (IS_PLAYER && state.session.shareCursors === false) return;
   if (!IS_PLAYER && state.session.shareMine === false) return;
+  const now = Date.now();
+  if (now - cursorAt < 60) return;
+  cursorAt = now;
   const w = toWorld(e);
-  const me = (state.session.players || []).find(p => p.id === CLIENT);
-  bc.postMessage({ type: 'cursor', id: CLIENT, role: IS_PLAYER ? 'player' : 'host', name: IS_PLAYER ? profile.name : t('host'), color: me ? me.color : 'blue', x: w.x, y: w.y, sceneId: active().id });
+  post({ type: 'cursor', id: CLIENT, role: IS_PLAYER ? 'player' : 'host', name: speakerName(), color: myColor(), x: w.x, y: w.y, sceneId: active().id });
+}
+function pushChat(entry) {
+  state.chat = state.chat || [];
+  if (state.chat.some(m => m.id === entry.id)) return false;
+  state.chat.push(entry);
+  if (state.chat.length > 80) state.chat = state.chat.slice(-80);
+  if (!chatOpen && entry.from !== CLIENT) unread += 1;
+  renderChat();
+  return true;
+}
+function publishEntry(entry) {
+  pushChat(entry);
+  post({ type: 'chat', entry: entry });
+  if (!IS_PLAYER) { state.rev++; scheduleSave(); broadcastSoon(); }
+}
+function submitChat() {
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  publishEntry({ id: uid(), from: CLIENT, name: speakerName(), color: myColor(), at: Date.now(), kind: 'text', text: text });
+}
+function rollLabel(m) {
+  const mod = m.mod ? (m.mod > 0 ? '+' + m.mod : String(m.mod)) : '';
+  return m.count + 'd' + m.sides + mod + ' → ' + m.rolls.join(', ') + ' = ' + m.total;
+}
+function showRollToast(entry) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.hidden = false;
+  el.innerHTML = '<strong>' + esc(entry.name) + '</strong> ' + esc(rollLabel(entry));
+  clearTimeout(showRollToast.timer);
+  showRollToast.timer = setTimeout(() => { el.hidden = true; }, 4000);
+}
+function rollDice(sides) {
+  const countEl = document.getElementById('dice-count');
+  const modEl = document.getElementById('dice-mod');
+  const count = clamp(parseInt(countEl && countEl.value, 10) || 1, 1, 20);
+  const mod = clamp(parseInt(modEl && modEl.value, 10) || 0, -100, 100);
+  const rolls = [];
+  for (let i = 0; i < count; i++) rolls.push(1 + Math.floor(Math.random() * sides));
+  const total = rolls.reduce((sum, n) => sum + n, 0) + mod;
+  const entry = { id: uid(), from: CLIENT, name: speakerName(), color: myColor(), at: Date.now(), kind: 'roll', sides: sides, count: count, mod: mod, rolls: rolls, total: total };
+  publishEntry(entry);
+  showRollToast(entry);
+}
+function renderChatLine(m) {
+  const who = '<span class="who" style="color:' + sessionColor(m.color) + '">' + esc(m.name || '') + '</span> ';
+  if (m.kind === 'roll') {
+    const crit = m.sides === 20 && m.rolls.indexOf(20) >= 0;
+    const fail = m.sides === 20 && m.rolls.indexOf(1) >= 0 && !crit;
+    return '<div class="msg roll' + (crit ? ' crit' : '') + (fail ? ' fail' : '') + '">' + who + esc(rollLabel(m)) + '</div>';
+  }
+  return '<div class="msg">' + who + esc(m.text || '') + '</div>';
+}
+function renderChat() {
+  const root = document.getElementById('chat');
+  if (!root || !state) return;
+  if (!root.querySelector('#chat-log') || root.dataset.lang !== state.lang) {
+    root.dataset.lang = state.lang;
+    root.innerHTML = '<button type="button" class="chat-toggle" data-act="toggle-chat">' + esc(t('chat')) + ' <span id="chat-badge"></span></button>' +
+      '<div id="chat-panel"' + (chatOpen ? '' : ' hidden') + '><div id="chat-log"></div>' +
+      '<form id="chat-form"><input id="chat-input" maxlength="240" autocomplete="off" placeholder="' + esc(t('chatPlaceholder')) + '"><button class="btn" type="submit">' + esc(t('send')) + '</button></form></div>';
+    document.getElementById('chat-form').addEventListener('submit', (ev) => { ev.preventDefault(); submitChat(); });
+  }
+  const panel = document.getElementById('chat-panel');
+  if (panel) panel.hidden = !chatOpen;
+  const log = document.getElementById('chat-log');
+  if (!log) return;
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const rows = state.chat || [];
+  log.innerHTML = rows.length ? rows.map(renderChatLine).join('') : '<div class="msg dim">' + esc(t('chatPlaceholder')) + '</div>';
+  if (stick) log.scrollTop = log.scrollHeight;
+  const badge = document.getElementById('chat-badge');
+  if (badge) badge.textContent = (!chatOpen && unread) ? String(unread) : '';
+}
+function renderDice() {
+  const el = document.getElementById('dice');
+  if (!el || !state) return;
+  if (el.dataset.lang === state.lang && el.childElementCount) return;
+  const count = (document.getElementById('dice-count') || {}).value || '1';
+  const mod = (document.getElementById('dice-mod') || {}).value || '0';
+  el.dataset.lang = state.lang;
+  el.innerHTML = '<span class="lab">' + esc(t('dice')) + '</span>' +
+    [4, 6, 8, 10, 12, 20, 100].map(sides => '<button type="button" data-act="roll" data-sides="' + sides + '">d' + sides + '</button>').join('') +
+    '<span class="lab">' + esc(t('diceCount')) + '</span><input id="dice-count" type="number" min="1" max="20" value="' + esc(count) + '">' +
+    '<span class="lab">' + esc(t('diceMod')) + '</span><input id="dice-mod" type="number" value="' + esc(mod) + '">';
 }
 
 document.getElementById('file-token').addEventListener('change', async e => {
@@ -1864,14 +2170,33 @@ function onClick(e) {
     if (state.activeId === id) state.activeId = state.scenes[0].id;
     selection = []; changed();
   }
-  else if (act === 'status') { state.panel = 'lobby'; state.expanded = true; if (!state.session.open && !IS_PLAYER) openPlayer(); else renderPanel(); }
-  else if (act === 'open-player') openPlayer();
-  else if (act === 'quit-session') { state.session.open = false; state.session.players = []; if (bc) bc.postMessage({ type: 'bye-host' }); changed(); }
-  else if (act === 'share') {
-    const text = t('copied');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
-    alert(text);
+  else if (act === 'status') { state.panel = 'lobby'; state.expanded = true; if (!state.session.open && !IS_PLAYER) startOnline(); else renderPanel(); }
+  else if (act === 'start-online') startOnline();
+  else if (act === 'local-window') openLocal();
+  else if (act === 'join-room') {
+    const field = document.querySelector('[data-field="join-code"]');
+    const code = ((field && field.value) || '').replace(/\D/g, '').slice(0, 4);
+    if (code.length !== 4) { alert(t('digits')); return; }
+    const u = new URL(location.href);
+    u.searchParams.delete('player');
+    u.searchParams.set('join', code);
+    location.href = u.href;
   }
+  else if (act === 'leave-room') {
+    post({ type: 'bye', id: CLIENT });
+    closeRoom();
+    const u = new URL(location.href);
+    u.searchParams.delete('join');
+    location.href = u.href;
+  }
+  else if (act === 'quit-session') { post({ type: 'bye-host', id: CLIENT }); closeRoom(); state.session.open = false; state.session.players = []; changed(); }
+  else if (act === 'share') {
+    const url = joinLink(state.session.code || '');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(() => {});
+    alert(t('copied') + '\n' + url);
+  }
+  else if (act === 'roll') rollDice(Number(el.dataset.sides));
+  else if (act === 'toggle-chat') { chatOpen = !chatOpen; if (chatOpen) unread = 0; renderChat(); }
   else if (act === 'upload-token') document.getElementById('file-token').click();
   else if (act === 'upload-map') document.getElementById('file-map').click();
   else if (act === 'upload-prop') document.getElementById('file-prop').click();
@@ -1943,7 +2268,7 @@ function setTool(id) {
   }
   if (id === 'reset') return frameScene();
   if (id === 'snap') {
-    if (bc) bc.postMessage({ type: 'focus', sceneId: active().id, camera: Object.assign({}, active().camera) });
+    post({ type: 'focus', sceneId: active().id, camera: Object.assign({}, active().camera) });
     return;
   }
   if (id === 'mask-show') { active().masked = false; changed(); return; }
@@ -2170,7 +2495,7 @@ document.body.addEventListener('input', e => {
     const patches = [];
     selectedTokens().forEach(tok => { tok.label = el.value; patches.push({ id: tok.id, label: tok.label }); });
     const op = { type: 'token-patch', sceneId: active().id, patches: patches };
-    if (IS_PLAYER) { if (bc) bc.postMessage({ type: 'edit', op: op }); }
+    if (IS_PLAYER) post({ type: 'edit', op: op });
     else { state.rev++; scheduleSave(); broadcastSoon(); }
     renderWorld();
     const c = cam();
@@ -2513,7 +2838,7 @@ document.addEventListener('pointerup', e => {
 
 window.addEventListener('keydown', e => {
   const typing = document.activeElement && document.activeElement.matches('input, textarea');
-  if (e.code === 'Space') { spaceDown = true; LAYOUT.dataset.space = '1'; if (!typing) e.preventDefault(); }
+  if (e.code === 'Space' && !typing) { spaceDown = true; LAYOUT.dataset.space = '1'; e.preventDefault(); }
   if (typing) return;
   const key = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && key === 'c') { e.preventDefault(); doCopy(false); }
@@ -2528,7 +2853,7 @@ window.addEventListener('keydown', e => {
     selection = []; polyPts = []; polyCursor = null; mode = 'select'; noteId = null; menuForm = null;
     if (active()) active().ruler = null;
     if (!IS_PLAYER) { state.rev++; scheduleSave(); broadcastSoon(); }
-    else if (bc && active()) bc.postMessage({ type: 'edit', op: { type: 'ruler', sceneId: active().id, ruler: null } });
+    else if (active()) post({ type: 'edit', op: { type: 'ruler', sceneId: active().id, ruler: null } });
     paint({ panel: false });
   } else if (key === 'delete' || key === 'backspace') {
     if (selection.length) menuAction('delete');
@@ -2561,8 +2886,14 @@ document.getElementById('toolbar').addEventListener('pointerleave', () => {
 });
 document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
-if (bc) bc.onmessage = ev => {
-  const m = ev.data || {};
+function onNetMessage(m) {
+  if (!m) return;
+  if (m.type === 'chat' && m.entry) {
+    const fresh = pushChat(m.entry);
+    if (fresh && m.entry.kind === 'roll') showRollToast(m.entry);
+    if (!IS_PLAYER) { state.rev++; scheduleSave(); broadcastSoon(); }
+    return;
+  }
   if (IS_PLAYER) {
     if (m.type === 'state' || m.type === 'snapshot') {
       if (drag) return;
@@ -2590,6 +2921,7 @@ if (bc) bc.onmessage = ev => {
       pl.lastSeen = Date.now();
       state.session.open = true;
       renderPanel();
+      lastSentImages = -1;
       broadcast();
     } else if (m.type === 'edit') {
       applyEdit(m.op, m.image || (m.op && m.op.image));
@@ -2604,7 +2936,8 @@ if (bc) bc.onmessage = ev => {
       renderPanel(); renderCursors();
     }
   }
-};
+}
+if (bc) bc.onmessage = (ev) => onNetMessage(ev.data || {});
 window.addEventListener('storage', e => {
   if (!IS_PLAYER || e.key !== 'ogres-rev') return;
   if (drag) return;
@@ -2617,7 +2950,7 @@ window.addEventListener('storage', e => {
 setInterval(() => {
   if (IS_PLAYER) {
     hello();
-    if (!hostSeen) setBanner(t('waiting'));
+    if (!hostSeen) setBanner(JOIN_CODE ? t('waitingRoom', { code: state.session.code || JOIN_CODE }) : t('waiting'));
     else if (Date.now() - hostSeen > 8000) setBanner(t('disconnected'));
     else setBanner('');
   } else {
@@ -2626,21 +2959,35 @@ setInterval(() => {
     if (state.session.players.length !== before) { renderPanel(); broadcast(); }
   }
 }, 2000);
-window.addEventListener('beforeunload', () => { if (bc) bc.postMessage({ type: 'bye', id: CLIENT }); });
+window.addEventListener('beforeunload', () => { post({ type: IS_PLAYER ? 'bye' : 'bye', id: CLIENT }); });
 
 async function boot() {
   let loaded = null, images = null;
-  try { loaded = await idbGet('state'); images = await idbGet('images'); } catch (err) { loaded = null; }
+  if (!JOIN_CODE) {
+    try { loaded = await idbGet('state'); images = await idbGet('images'); } catch (err) { loaded = null; }
+  }
   if (loaded) {
     state = normalize(loaded);
     if (images) state.images = images;
     if (!state.images['img-default']) state.images['img-default'] = defaultState().images['img-default'];
   } else state = defaultState();
   state.lang = localStorage.getItem('ogres-lang') || state.lang || 'en';
+  if (JOIN_CODE) {
+    state.session.open = true;
+    state.session.code = JOIN_CODE;
+    state.session.players = [];
+    state.chat = [];
+  }
   lastRev = state.rev || 1;
-  imagesDirty = !loaded;
+  imagesDirty = !loaded && !JOIN_CODE;
   if (!loaded && !IS_PLAYER) persist();
   paint();
+  if (JOIN_CODE) {
+    setBanner(t('waitingRoom', { code: JOIN_CODE }));
+    connectRoom(JOIN_CODE, 'guest').then(() => hello()).catch(() => setBanner(t('onlineFail')));
+  } else if (!IS_PLAYER && state.session.open && /^\d{4}$/.test(state.session.code || '')) {
+    connectRoom(state.session.code, 'host').then(() => broadcast()).catch(() => {});
+  }
   if (IS_PLAYER) hello();
   else broadcast();
   window.__ogres = { get state() { return state; }, get mode() { return mode; }, t: t, active: active };
