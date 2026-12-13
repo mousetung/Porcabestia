@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AetherTable VTT — PORCABESTIA</title>
+    <title>Porcabestia</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -1040,14 +1040,55 @@
         function switchActiveScenario(newIndex) {
             commitActiveScenarioState(true);
             loadScenarioInstance(newIndex);
+            const activeScen = state.scenarios[state.activeScenarioIndex];
+            const payload = buildRoomSyncSnapshot();
+            broadcastRoomMessage({
+                type: 'SCENARIO_SWITCH',
+                activeScenarioIndex: state.activeScenarioIndex,
+                scenarioId: activeScen?.id || '',
+                payload
+            });
             broadcastRoomMessage({
                 type: 'FULL_SYNC',
-                payload: buildRoomSyncSnapshot()
+                payload
             });
-            const current = state.scenarios[state.activeScenarioIndex];
-            if (current) {
-                showToast(`Scenario attivo: ${current.name}`, 'info');
+            if (activeScen?.bgImageUrl) {
+                sendBgImageToAllPeers(activeScen.bgImageUrl);
+            } else {
+                sendBgImageToAllPeers('');
             }
+            if (activeScen) {
+                showToast(`Scenario attivo: ${activeScen.name}`, 'info');
+            }
+        }
+
+        function buildRoomSyncSnapshot() {
+            const safeScenarios = (state.scenarios || []).slice(0, MAX_SCENARIOS).map(scen => ({
+                id: String(scen.id || ''),
+                name: String(scen.name || 'Scenario'),
+                theme: String(scen.theme || 'dungeon'),
+                cols: Math.max(8, Math.min(60, Number(scen.cols) || 24)),
+                rows: Math.max(8, Math.min(60, Number(scen.rows) || 18)),
+                bgColor: String(scen.bgColor || '#111827'),
+                bgImageUrl: '',
+                tokens: Array.isArray(scen.tokens)
+                    ? scen.tokens.map(t => ({
+                        ...t,
+                        photoUrl: (typeof t.photoUrl === 'string' && t.photoUrl.length <= 45000) ? t.photoUrl : ''
+                    }))
+                    : [],
+                walls: Array.isArray(scen.walls) ? scen.walls : [],
+                round: Math.max(1, Number(scen.round) || 1),
+                turnIndex: Math.max(0, Number(scen.turnIndex) || 0)
+            }));
+
+            return {
+                campaign: state.activeCampaign,
+                activeScenarioIndex: state.activeScenarioIndex,
+                scenarios: safeScenarios,
+                participants: (state.participants || []).slice(0, MAX_PLAYERS),
+                chatMessages: (state.chatMessages || []).slice(-40)
+            };
         }
 
         /* ==================== GESTIONE SCENARI IN LOBBY (MAX 15) ==================== */
@@ -1868,6 +1909,29 @@
 
             if (msg.type === 'BG_IMAGE_SYNC') {
                 applyReceivedBgImage(msg.bgImageUrl || '');
+                return;
+            }
+
+            if (msg.type === 'SCENARIO_SWITCH') {
+                if (msg.payload) {
+                    handleIncomingRoomMessage({
+                        type: 'FULL_SYNC',
+                        payload: msg.payload,
+                        senderId: msg.senderId,
+                        roomCode: msg.roomCode
+                    }, sourceConn);
+                }
+                const targetIdx = Number(msg.activeScenarioIndex);
+                if (Number.isFinite(targetIdx) && targetIdx >= 0 && targetIdx < state.scenarios.length) {
+                    loadScenarioInstance(targetIdx);
+                }
+                if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                    relayToOtherPeers(msg, sourceConn?.peer);
+                }
+                const curScen = state.scenarios[state.activeScenarioIndex];
+                if (curScen) {
+                    showToast(`Il DM ha cambiato scenario: ${curScen.name}`, 'info');
+                }
                 return;
             }
 
