@@ -50,14 +50,14 @@
             height: 100%;
             touch-action: none;
         }
-
-        /* Finestra Chat & Registro Dadi fluttuante a sinistra */
+        /* Finestra Chat & Registro Dadi fluttuante in basso a sinistra */
         #chatFloatingBox {
             position: fixed;
-            left: 68px;
-            top: 72px;
+            left: 76px;
+            bottom: 20px;
+            top: auto;
             width: 310px;
-            height: 360px;
+            height: 290px;
             min-width: 240px;
             min-height: 180px;
             max-width: 75vw;
@@ -96,7 +96,7 @@
                 bottom: 64px;
                 width: calc(100vw - 50px);
                 max-width: calc(100vw - 50px);
-                height: 250px;
+                height: 240px;
             }
         }
     </style>
@@ -295,12 +295,8 @@
                     <i class="fa-solid fa-pen-ruler mr-1"></i><span id="editorModeLabel">Modalità Editor</span>
                 </button>
 
-                <button type="button" onclick="openPlayerHeroModal()" class="rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-2.5 py-1.5 text-xs font-semibold text-sky-200 transition">
+                <button type="button" id="myHeroButton" onclick="openPlayerHeroModal()" class="rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-2.5 py-1.5 text-xs font-semibold text-sky-200 transition">
                     <i class="fa-solid fa-user-astronaut mr-1"></i>La Mia Pedina
-                </button>
-
-                <button type="button" onclick="resetChatBoxPositionAndSize()" class="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition" title="Ripristina posizione e dimensione della chat">
-                    <i class="fa-solid fa-comments mr-1"></i><span class="hidden md:inline">Chat</span>
                 </button>
 
                 <button type="button" id="roleToggleButton" onclick="cycleRole()" class="rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-300 transition">
@@ -1677,11 +1673,13 @@
             const dmPanel = document.getElementById('dmControlsPanel');
             const saveAttBtn = document.getElementById('saveAttButton');
             const mapSelContainer = document.getElementById('activeMapSelectorContainer');
+            const myHeroBtn = document.getElementById('myHeroButton');
 
             const isDmActive = state.role === 'DM' && !state.joinedViaRoomCode;
             const isEditorActive = isDmActive && Boolean(state.editorMode);
 
             if (labelEl) labelEl.textContent = getRoleLabel(state.role);
+            if (myHeroBtn) myHeroBtn.classList.toggle('hidden', isDmActive);
             if (editorToggleBtn) {
                 editorToggleBtn.classList.toggle('hidden', !isDmActive);
                 editorToggleBtn.className = isEditorActive
@@ -2598,16 +2596,17 @@
         function resetChatBoxPositionAndSize() {
             const box = document.getElementById('chatFloatingBox');
             if (!box) return;
-            box.style.top = '72px';
-            box.style.bottom = '';
+            box.style.top = 'auto';
             if (window.innerWidth < 1024) {
                 box.style.left = '38px';
+                box.style.bottom = '64px';
                 box.style.width = `${Math.max(220, window.innerWidth - 50)}px`;
-                box.style.height = '250px';
+                box.style.height = '240px';
             } else {
-                box.style.left = '68px';
+                box.style.left = '76px';
+                box.style.bottom = '20px';
                 box.style.width = '310px';
-                box.style.height = '360px';
+                box.style.height = '290px';
             }
             setChatBoxOpacity(95);
             showToast('Posizione, dimensione e trasparenza della chat ripristinate', 'info');
@@ -2779,14 +2778,28 @@
             state.selectedTokenId = null;
             updateSelectedTokenBar();
             if (state.activeTool === 'select') {
-                state.panningCanvas = true;
-                state.panStartX = e.clientX - state.panX;
-                state.panStartY = e.clientY - state.panY;
+                const clickedTok = state.tokens.find(t => t.col === pos.col && t.row === pos.row);
+                if (!clickedTok) {
+                    const door = findDoorNear(pos.vx, pos.vy);
+                    if (door) {
+                        door.isOpen = !door.isOpen;
+                        commitActiveScenarioState(true);
+                        drawCanvas();
+                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                        if (state.role === 'DM' && !state.joinedViaRoomCode && state.bgImageUrl) {
+                            sendBgImageToAllPeers(state.bgImageUrl);
+                        }
+                        showToast(door.isOpen ? 'Porta aperta' : 'Porta chiusa', 'info');
+                        return;
+                    }
+                }
             }
-            drawCanvas();
         }
 
         function handleCanvasPointerMove(e) {
+            const pos = screenToGrid(e.clientX, e.clientY);
+
+            // Panning della vista sulla mappa
             if (state.panningCanvas) {
                 state.panX = e.clientX - state.panStartX;
                 state.panY = e.clientY - state.panStartY;
@@ -2794,26 +2807,27 @@
                 return;
             }
 
-            if (state.drawingWallStart) {
-                const pos = screenToGrid(e.clientX, e.clientY);
+            // Anteprima disegno muro o porta in Modalità Editor
+            const isEditorActive = state.role === 'DM' && !state.joinedViaRoomCode && Boolean(state.editorMode);
+            if (isEditorActive && state.drawingWallStart && (state.activeTool === 'wall' || state.activeTool === 'door')) {
                 state.drawingWallCurrent = { vx: pos.vx, vy: pos.vy };
                 drawCanvas();
                 return;
             }
 
+            // Trascinamento pedina consentita con collisione su muri, porte chiuse e altre pedine
             if (state.draggingTokenId) {
                 const tok = state.tokens.find(t => t.id === state.draggingTokenId);
-                if (!tok || !canControlToken(tok)) return;
-                const pos = screenToGrid(e.clientX, e.clientY);
+                if (!tok || !canControlToken(tok)) {
+                    state.draggingTokenId = null;
+                    return;
+                }
+
                 if (pos.col !== state.dragLastCol || pos.row !== state.dragLastRow) {
-                    state.dragLastCol = pos.col;
-                    state.dragLastRow = pos.row;
                     const moved = stepTokenTowardTarget(tok, pos.col, pos.row);
+                    state.dragLastCol = tok.col;
+                    state.dragLastRow = tok.row;
                     if (moved) {
-                        if (state.pendingPlayerJoinPayload?.heroToken?.id === tok.id) {
-                            state.pendingPlayerJoinPayload.heroToken.col = tok.col;
-                            state.pendingPlayerJoinPayload.heroToken.row = tok.row;
-                        }
                         commitActiveScenarioState(false);
                         drawCanvas();
                         broadcastRoomMessage({
