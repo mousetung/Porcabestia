@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AetherTable VTT — Tavolo Virtuale Completo</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
@@ -761,6 +762,9 @@
 
         const bgImageCache = new Map();
         let roomBroadcastChannel = null;
+        let peerInstance = null;
+        const peerConnections = new Map();
+        let hostConnection = null;
 
         function getBgImage(url) {
             if (!url) return null;
@@ -1433,19 +1437,21 @@
                 if (state.pendingJoinHeroPhotoUrl) myHero.photoUrl = state.pendingJoinHeroPhotoUrl;
             }
 
+            state.pendingPlayerJoinPayload = {
+                type: 'PLAYER_JOIN',
+                participant: check.participant,
+                heroToken: myHero
+            };
+
             state.selectedTokenId = myHero.id;
             commitActiveScenarioState(true);
             updateSelectedTokenBar();
             renderInitiativeList();
             drawCanvas();
 
-            broadcastRoomMessage({
-                type: 'PLAYER_JOIN',
-                participant: check.participant,
-                heroToken: myHero
-            });
+            broadcastRoomMessage(state.pendingPlayerJoinPayload);
 
-            showToast(`Entrato come ${check.participant.name} • Puoi muovere solo la tua pedina`, 'success');
+            showToast(`Connessione alla stanza ${code} come ${check.participant.name}...`, 'info');
         }
         window.joinGameWithRoomCode = joinGameWithRoomCode;
 
@@ -1479,10 +1485,15 @@
         window.returnToLobby = returnToLobby;
 
         /* ==================== SINCRONIZZAZIONE MULTIGIOCATORE ==================== */
+        function getHostPeerId(code) {
+            return 'aethertable-vtt-room-' + sanitizeRoomCode(code);
+        }
+
         function setupRoomSyncChannel() {
             teardownRoomSyncChannel();
             const code = sanitizeRoomCode(state.roomCode);
             if (!code) return;
+
             try {
                 if ('BroadcastChannel' in window) {
                     roomBroadcastChannel = new BroadcastChannel('aethertable_room_' + code);
@@ -1491,12 +1502,113 @@
                     };
                 }
             } catch (_) {}
+
+            if (typeof Peer === 'undefined') {
+                showToast('Libreria rete P2P non disponibile: attiva solo sincronizzazione locale', 'error');
+                return;
+            }
+
+            const isHost = state.role === 'DM' && !state.joinedViaRoomCode;
+            const peerId = isHost ? getHostPeerId(code) : undefined;
+
+            try {
+                peerInstance = peerId ? new Peer(peerId) : new Peer();
+
+                peerInstance.on('open', () => {
+                    if (isHost) {
+                        showToast(`Stanza online attiva (${code})`, 'success');
+                    } else {
+                        connectToHostPeer(code);
+                    }
+                });
+
+                peerInstance.on('connection', (conn) => {
+                    if (!conn) return;
+                    conn.on('open', () => {
+                        peerConnections.set(conn.peer, conn);
+                        if (isHost) {
+                            conn.send({
+                                type: 'FULL_SYNC',
+                                payload: buildRoomSyncSnapshot(),
+                                senderId: state.clientId,
+                                roomCode: code,
+                                timestamp: Date.now()
+                            });
+                        }
+                    });
+                    conn.on('data', (data) => {
+                        if (data) {
+                            handleIncomingRoomMessage(data);
+                            if (isHost) {
+                                relayToOtherPeers(data, conn.peer);
+                            }
+                        }
+                    });
+                    conn.on('close', () => {
+                        peerConnections.delete(conn.peer);
+                    });
+                    conn.on('error', () => {
+                        peerConnections.delete(conn.peer);
+                    });
+                });
+
+                peerInstance.on('error', (err) => {
+                    if (err?.type === 'unavailable-id') {
+                        showToast('Codice stanza già in uso online: genera un nuovo codice', 'error');
+                    } else if (err?.type === 'peer-unavailable') {
+                        showToast('Stanza non trovata online: verifica che il DM abbia avviato la partita', 'error');
+                    }
+                });
+            } catch (_) {}
+        }
+
+        function connectToHostPeer(code) {
+            if (!peerInstance || peerInstance.destroyed) return;
+            const hostId = getHostPeerId(code);
+            const conn = peerInstance.connect(hostId, { reliable: true });
+            hostConnection = conn;
+
+            conn.on('open', () => {
+                showToast(`Connesso online al Dungeon Master (Stanza ${code})`, 'success');
+                if (state.pendingPlayerJoinPayload) {
+                    broadcastRoomMessage(state.pendingPlayerJoinPayload);
+                }
+            });
+
+            conn.on('data', (data) => {
+                if (data) handleIncomingRoomMessage(data);
+            });
+
+            conn.on('close', () => {
+                hostConnection = null;
+                showToast('Connessione con il Dungeon Master interrotta', 'error');
+            });
+        }
+
+        function relayToOtherPeers(envelope, excludePeerId) {
+            peerConnections.forEach((conn, peerId) => {
+                if (peerId !== excludePeerId && conn && conn.open) {
+                    try { conn.send(envelope); } catch (_) {}
+                }
+            });
         }
 
         function teardownRoomSyncChannel() {
             if (roomBroadcastChannel) {
                 try { roomBroadcastChannel.close(); } catch (_) {}
                 roomBroadcastChannel = null;
+            }
+            peerConnections.forEach((conn) => {
+                try { conn.close(); } catch (_) {}
+            });
+            peerConnections.clear();
+            if (hostConnection) {
+                try { hostConnection.close(); } catch (_) {}
+                hostConnection = null;
+            }
+            if (peerInstance) {
+                try { peerInstance.destroy(); } catch (_) {}
+                peerInstance = null;
             }
         }
 
@@ -1511,6 +1623,14 @@
             try {
                 if (roomBroadcastChannel) roomBroadcastChannel.postMessage(envelope);
             } catch (_) {}
+            if (hostConnection && hostConnection.open) {
+                try { hostConnection.send(envelope); } catch (_) {}
+            }
+            peerConnections.forEach((conn) => {
+                if (conn && conn.open) {
+                    try { conn.send(envelope); } catch (_) {}
+                }
+            });
         }
 
         function buildRoomSyncSnapshot() {
@@ -1534,12 +1654,24 @@
                     if (tEl) tEl.textContent = state.activeCampaign;
                 }
                 if (Array.isArray(msg.payload.scenarios) && msg.payload.scenarios.length > 0) {
+                    const myPendingHero = state.pendingPlayerJoinPayload?.heroToken;
                     state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS);
                     const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
                     loadScenarioInstance(nextIdx);
+                    if (myPendingHero && !state.tokens.some(t => t.id === myPendingHero.id)) {
+                        state.tokens.push(myPendingHero);
+                        state.selectedTokenId = myPendingHero.id;
+                        commitActiveScenarioState(true);
+                        updateSelectedTokenBar();
+                        renderInitiativeList();
+                        drawCanvas();
+                    }
                 }
                 if (Array.isArray(msg.payload.participants)) {
                     state.participants = msg.payload.participants.slice(0, MAX_PLAYERS);
+                    if (state.joinedViaRoomCode && state.localPlayerName) {
+                        ensurePlayerJoined(state.localPlayerName, true);
+                    }
                     updateRosterCounters();
                 }
             } else if (msg.type === 'PLAYER_JOIN') {
