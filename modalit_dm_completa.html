@@ -1,0 +1,2463 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AetherTable VTT — Tavolo Virtuale Completo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #e2e8f0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+
+        .font-fantasy {
+            font-family: 'Cinzel', serif;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #d97706;
+        }
+
+        #vttCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        /* Finestra Chat & Registro Dadi fluttuante/ancorata a sinistra */
+        #chatFloatingBox {
+            position: fixed;
+            left: 68px;
+            top: 72px;
+            width: 310px;
+            height: 360px;
+            min-width: 240px;
+            min-height: 180px;
+            max-width: 75vw;
+            max-height: 82vh;
+            z-index: 30;
+            resize: both;
+            overflow: visible;
+        }
+
+        #chatSideOpacityStrip {
+            position: absolute;
+            top: 10px;
+            bottom: 10px;
+            left: -28px;
+            width: 24px;
+            z-index: 35;
+        }
+
+        #chatOpacitySlider {
+            -webkit-appearance: slider-vertical;
+            appearance: slider-vertical;
+            writing-mode: vertical-lr;
+            direction: rtl;
+            width: 14px;
+            height: 100%;
+            min-height: 90px;
+            margin: 0;
+            padding: 0;
+            cursor: ns-resize;
+        }
+
+        @media (max-width: 1023px) {
+            #chatFloatingBox {
+                left: 38px;
+                top: auto;
+                bottom: 64px;
+                width: calc(100vw - 50px);
+                max-width: calc(100vw - 50px);
+                height: 250px;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-[#090d16] text-slate-100 flex flex-col">
+
+    <!-- Notifica Toast -->
+    <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl border border-amber-500/40 bg-slate-900/95 px-4 py-3 text-sm font-medium text-amber-100 shadow-2xl backdrop-blur">
+        <div class="flex items-center gap-2.5">
+            <i id="toastIcon" class="fa-solid fa-circle-info text-amber-400"></i>
+            <span id="toastMessage">Messaggio</span>
+        </div>
+    </div>
+
+    <!-- ==================== LOBBY INIZIALE ==================== -->
+    <section id="lobbyScreen" class="flex-1 flex flex-col justify-between p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto gap-6">
+        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-800 pb-5">
+            <div class="flex items-center gap-3.5">
+                <div class="h-12 w-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-700 flex items-center justify-center text-slate-950 font-bold text-xl shadow-lg shadow-amber-500/20">
+                    <i class="fa-solid fa-dragon"></i>
+                </div>
+                <div>
+                    <h1 class="font-fantasy text-2xl sm:text-3xl font-bold tracking-wide text-amber-400">AetherTable VTT</h1>
+                    <p class="text-xs sm:text-sm text-slate-400">Tavolo Virtuale Gratuito • Muri & Porte Fisici • Scenari Indipendenti • Fino a 10 Giocatori</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div class="rounded-xl bg-slate-900 border border-slate-800 px-3.5 py-2 text-xs">
+                    <span class="text-slate-400">Codice Stanza:</span>
+                    <span id="lobbyRoomCodeBadge" class="ml-1.5 font-mono font-bold text-amber-400 tracking-wider">------</span>
+                </div>
+                <button type="button" onclick="copyLobbyRoomCode()" class="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 text-xs font-medium text-slate-200 transition">
+                    <i class="fa-regular fa-copy mr-1.5 text-amber-400"></i>Copia
+                </button>
+                <button type="button" onclick="regenerateLobbyRoomCode()" class="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 text-xs font-medium text-slate-200 transition">
+                    <i class="fa-solid fa-rotate mr-1.5 text-amber-400"></i>Nuovo Codice
+                </button>
+                <label class="cursor-pointer rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition">
+                    <i class="fa-solid fa-file-import mr-1.5"></i>Carica .ATT
+                    <input type="file" id="lobbyAttInput" accept=".att,.json" class="hidden" onchange="handleAttFileInput(event)">
+                </label>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1">
+            <!-- Colonna Sinistra: Avvio Master & Gestione Scenari (Max 15) -->
+            <div class="lg:col-span-7 flex flex-col gap-5 rounded-2xl bg-slate-900/75 border border-slate-800 p-5 shadow-xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-fantasy text-lg font-bold text-amber-300 flex items-center gap-2">
+                        <i class="fa-solid fa-crown text-amber-400"></i>Avvia Partita come Dungeon Master
+                    </h2>
+                    <span id="scenarioCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+                        0 / 15 Scenari
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Nome Campagna</label>
+                        <input id="campaignNameInput" type="text" value="Cronache di Aether" class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3.5 py-2.5 text-sm text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Scenario Mappa Iniziale</label>
+                        <select id="lobbyScenarioSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3.5 py-2.5 text-sm text-white"></select>
+                    </div>
+                </div>
+
+                <button type="button" onclick="startCampaign()" class="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-bold py-3 px-5 text-sm shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-play"></i>Entra nel Tavolo come Dungeon Master
+                </button>
+
+                <!-- Creazione Scenario Personalizzato -->
+                <div class="border-t border-slate-800 pt-4 space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                        <i class="fa-solid fa-map-location-dot text-amber-400"></i>Crea Nuovo Scenario Indipendente (Max 15)
+                    </h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <input id="newScenarioNameInput" type="text" placeholder="Nome nuovo scenario..." class="sm:col-span-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
+                        <select id="newScenarioThemeSelect" class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
+                            <option value="dungeon">Sotterraneo</option>
+                            <option value="tavern">Locanda</option>
+                            <option value="forest">Foresta</option>
+                        </select>
+                        <select id="newScenarioSizeSelect" class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
+                            <option value="16x12">Griglia 16×12</option>
+                            <option value="24x18" selected>Griglia 24×18</option>
+                            <option value="32x24">Griglia 32×24</option>
+                        </select>
+                    </div>
+                    <button type="button" onclick="createCustomScenario()" class="w-full sm:w-auto rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-semibold px-4 py-2 text-xs transition">
+                        <i class="fa-solid fa-plus mr-1.5"></i>Aggiungi Scenario
+                    </button>
+                </div>
+
+                <!-- Lista Scenari (Rinomina / Elimina) -->
+                <div class="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    <div id="scenarioListContainer" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- Colonna Destra: Entra come Giocatore Umano con Codice Stanza (Max 10 Giocatori) -->
+            <div class="lg:col-span-5 flex flex-col justify-between gap-4 rounded-2xl bg-slate-900/75 border border-slate-800 p-5 shadow-xl">
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-fantasy text-lg font-bold text-sky-300 flex items-center gap-2">
+                            <i class="fa-solid fa-user-shield text-sky-400"></i>Entra come Giocatore
+                        </h2>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                            Max 10 Giocatori
+                        </span>
+                    </div>
+
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        Inserisci il <strong class="text-amber-300">Codice Stanza</strong> a 6 caratteri del Dungeon Master, crea la tua pedina Eroe e sposta <strong class="text-emerald-300">solo la tua pedina</strong> in partita. I giocatori entrati tramite codice non possono accedere alla modalità Master.
+                    </p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tuo Nome Giocatore</label>
+                            <input id="joinPlayerNameInput" type="text" placeholder="Es. Marco" class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none px-3 py-2 text-sm text-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Codice Stanza (Max 6)</label>
+                            <input id="joinRoomCodeInput" type="text" maxlength="6" placeholder="ES. A7K9M2" oninput="this.value = sanitizeRoomCode(this.value)" class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-500 focus:outline-none px-3 py-2 text-sm font-mono uppercase tracking-widest text-amber-300">
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 space-y-3">
+                        <div class="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>Crea la Tua Pedina Eroe
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input id="joinHeroNameInput" type="text" placeholder="Nome Eroe (es. Elia)" class="rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
+                            <select id="joinHeroShapeSelect" class="rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-500 focus:outline-none px-3 py-2 text-xs text-white">
+                                <option value="circle">Cerchio</option>
+                                <option value="shield">Scudo</option>
+                                <option value="square">Quadrato</option>
+                                <option value="diamond">Rombo</option>
+                            </select>
+                            <div class="flex items-center gap-2">
+                                <input id="joinHeroColorInput" type="color" value="#38bdf8" class="h-9 w-12 rounded-lg bg-slate-900 border border-slate-700 cursor-pointer">
+                                <label class="flex-1 cursor-pointer rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-2 text-[11px] font-medium text-slate-200 text-center truncate">
+                                    <i class="fa-solid fa-image mr-1 text-amber-400"></i>Foto
+                                    <input type="file" id="joinHeroPhotoInput" accept="image/*" class="hidden" onchange="handleJoinHeroPhotoChange(event)">
+                                </label>
+                            </div>
+                        </div>
+                        <div id="joinHeroPhotoStatus" class="text-[11px] text-slate-400">Nessuna foto caricata (verranno usate le iniziali).</div>
+                    </div>
+                </div>
+
+                <button type="button" onclick="joinGameWithRoomCode()" class="w-full rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold py-3 px-5 text-sm shadow-lg shadow-sky-500/20 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i>Entra in Partita come Giocatore
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== TAVOLO DI GIOCO (VTT) ==================== -->
+    <section id="vttScreen" class="hidden flex-1 flex flex-col h-screen overflow-hidden">
+        <!-- Barra Superiore -->
+        <header class="h-14 shrink-0 bg-slate-900/95 border-b border-slate-800 px-3 sm:px-4 flex items-center justify-between gap-2 overflow-x-auto">
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="returnToLobby()" class="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 transition" title="Torna alla Lobby">
+                    <i class="fa-solid fa-arrow-left mr-1 text-amber-400"></i>Lobby
+                </button>
+                <div class="hidden sm:block">
+                    <div id="headerCampaignTitle" class="font-fantasy text-sm font-bold text-amber-400 leading-tight">Campagna</div>
+                    <div class="text-[11px] text-slate-400 flex items-center gap-2">
+                        <span>Stanza: <strong id="headerRoomCode" class="font-mono text-amber-300">------</strong></span>
+                        <button type="button" onclick="copyActiveRoomCode()" class="text-slate-400 hover:text-amber-300" title="Copia Codice Stanza">
+                            <i class="fa-regular fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selettore Scenario Indipendente -->
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="hidden md:inline text-xs text-slate-400"><i class="fa-solid fa-map mr-1 text-amber-400"></i>Scenario:</span>
+                <select id="activeMapSelector" onchange="switchActiveScenario(Number(this.value))" class="rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-500 focus:outline-none px-2.5 py-1.5 text-xs font-medium text-white max-w-[180px] sm:max-w-[230px]"></select>
+            </div>
+
+            <!-- Controlli Ruolo, Pedina Personale, Posti e Salvataggio -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <span id="rosterCounterBadge" class="hidden xl:inline-flex items-center rounded-xl bg-slate-800 border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-sky-300">
+                    Giocatori: 0/10
+                </span>
+
+                <button type="button" onclick="openPlayerHeroModal()" class="rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 px-2.5 py-1.5 text-xs font-semibold text-sky-200 transition">
+                    <i class="fa-solid fa-user-astronaut mr-1"></i>La Mia Pedina
+                </button>
+
+                <button type="button" onclick="resetChatBoxPositionAndSize()" class="rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition" title="Ripristina posizione e dimensione della chat">
+                    <i class="fa-solid fa-comments mr-1"></i><span class="hidden md:inline">Chat</span>
+                </button>
+
+                <button type="button" id="roleToggleButton" onclick="cycleRole()" class="rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2.5 py-1.5 text-xs font-bold text-amber-300 transition">
+                    <i class="fa-solid fa-shield-halved mr-1"></i><span id="roleBadgeLabel">DM</span>
+                </button>
+
+                <button type="button" id="saveAttButton" onclick="exportAttFile()" class="rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition" title="Esporta file .ATT">
+                    <i class="fa-solid fa-file-export mr-1"></i><span class="hidden sm:inline">Salva .ATT</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Corpo Principale: Toolbar Sinistra + Canvas Centrale + Pannello Destro -->
+        <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+            <!-- Toolbar Strumenti -->
+            <aside id="leftToolbar" class="bg-slate-900/90 border-b lg:border-b-0 lg:border-r border-slate-800 p-2 flex lg:flex-col items-center gap-1.5 overflow-x-auto lg:overflow-y-auto shrink-0"></aside>
+
+            <!-- Chat & Registro Dadi a Sinistra (Spodtabile e Ridimensionabile con il Mouse) -->
+            <div id="chatFloatingBox" class="rounded-2xl bg-slate-950/95 border border-emerald-500/35 shadow-2xl backdrop-blur flex flex-col">
+                <!-- Levetta trasparenza sul fianco sinistro esterno della chat -->
+                <div id="chatSideOpacityStrip" class="rounded-l-xl bg-slate-900/95 border border-r-0 border-emerald-500/35 py-2 flex flex-col items-center justify-between shadow-lg" title="Trasparenza finestra chat">
+                    <i class="fa-solid fa-eye text-[10px] text-emerald-400"></i>
+                    <input id="chatOpacitySlider" type="range" min="15" max="100" value="95" oninput="setChatBoxOpacity(this.value)" class="accent-emerald-400 flex-1 my-1">
+                    <span id="chatOpacityValue" class="font-mono text-[9px] text-emerald-300 leading-none">5%</span>
+                </div>
+
+                <div class="rounded-2xl overflow-hidden flex-1 flex flex-col">
+                    <div id="chatDragHandle" class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 cursor-move select-none shrink-0" title="Trascina con il mouse per spostare la chat">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5 truncate">
+                            <i class="fa-solid fa-grip-vertical text-slate-500"></i>
+                            <i class="fa-solid fa-comments"></i>Chat & Dadi
+                        </span>
+                        <button type="button" onclick="clearChatAndDiceLog()" class="text-[11px] text-slate-400 hover:text-rose-300 transition shrink-0" title="Svuota chat e registro dadi">
+                            Pulisci
+                        </button>
+                    </div>
+
+                    <div id="chatAndDiceFeed" class="flex-1 overflow-y-auto p-3 space-y-1.5"></div>
+
+                    <form onsubmit="sendChatMessage(event)" class="flex items-center gap-1.5 p-2.5 border-t border-slate-800 bg-slate-900/70 shrink-0">
+                        <input id="chatMessageInput" type="text" placeholder="Scrivi ai giocatori..." class="flex-1 rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none px-3 py-1.5 text-xs text-white">
+                        <button type="submit" class="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-3 py-1.5 text-xs transition shrink-0">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Area Centrale: Mappa Canvas + Zoom + Pedina Selezionata -->
+            <main class="relative flex-1 bg-[#060911] overflow-hidden flex flex-col min-h-[300px]">
+                <canvas id="vttCanvas" class="flex-1 w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+                <!-- Controlli Zoom in basso a sinistra -->
+                <div class="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur">
+                    <button type="button" onclick="changeZoom(-0.15)" class="px-1.5 py-0.5 text-slate-300 hover:text-amber-300" title="Riduci zoom">
+                        <i class="fa-solid fa-minus"></i>
+                    </button>
+                    <span id="zoomLabel" class="font-mono text-amber-300 min-w-[42px] text-center">100%</span>
+                    <button type="button" onclick="changeZoom(0.15)" class="px-1.5 py-0.5 text-slate-300 hover:text-amber-300" title="Aumenta zoom">
+                        <i class="fa-solid fa-plus"></i>
+                    </button>
+                    <button type="button" onclick="resetView()" class="ml-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]" title="Reimposta vista">
+                        Reset
+                    </button>
+                </div>
+
+                <!-- Barra Pedina Selezionata in alto al centro -->
+                <div id="selectedTokenBar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 rounded-2xl bg-slate-900/95 border border-amber-500/40 px-3.5 py-2 text-xs shadow-xl backdrop-blur">
+                    <span id="selTokenName" class="font-bold text-amber-300">Pedina</span>
+                    <span class="text-slate-400">PF:</span>
+                    <button type="button" onclick="adjustSelectedTokenHp(-1)" class="h-6 w-6 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-bold">-</button>
+                    <span id="selTokenHp" class="font-mono font-bold text-white">20/20</span>
+                    <button type="button" onclick="adjustSelectedTokenHp(1)" class="h-6 w-6 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 font-bold">+</button>
+                    <button type="button" id="selTokenCopyBtn" onclick="copySelectedToken()" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-slate-200" title="Copia pedina">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                    <button type="button" id="selTokenDeleteBtn" onclick="deleteSelectedToken()" class="rounded-lg bg-rose-600/20 hover:bg-rose-600/30 px-2 py-1 text-rose-300" title="Elimina pedina">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            </main>
+
+            <!-- Pannello Destro (Menu a Tendina) -->
+            <aside class="w-full lg:w-80 xl:w-96 shrink-0 bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col max-h-[55vh] lg:max-h-none overflow-hidden">
+                <!-- Sezioni a Tendina -->
+                <div class="flex-1 p-3.5 space-y-2.5 overflow-y-auto">
+                    <!-- Tendina 1: Controlli Master (Griglia, Sfondo, Pedine/Mostri) -->
+                    <details id="dmControlsPanel" open class="group rounded-xl bg-slate-950/85 border border-slate-800">
+                        <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-400 select-none">
+                            <span><i class="fa-solid fa-crown mr-1.5"></i>Controlli Master</span>
+                            <i class="fa-solid fa-chevron-down text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                        </summary>
+                        <div class="px-3 pb-3 pt-1 space-y-3 border-t border-slate-800/70">
+                            <div class="space-y-2">
+                                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                                    <span><i class="fa-solid fa-grid mr-1"></i>Griglia & Sfondo</span>
+                                    <span id="gridSizeLabel" class="font-mono text-slate-300">24×18</span>
+                                </div>
+                                <div class="grid grid-cols-3 gap-1.5">
+                                    <button type="button" onclick="setGridSize(16, 12)" class="rounded-lg bg-slate-800 hover:bg-slate-700 py-1.5 text-xs font-semibold">16×12</button>
+                                    <button type="button" onclick="setGridSize(24, 18)" class="rounded-lg bg-slate-800 hover:bg-slate-700 py-1.5 text-xs font-semibold">24×18</button>
+                                    <button type="button" onclick="setGridSize(32, 24)" class="rounded-lg bg-slate-800 hover:bg-slate-700 py-1.5 text-xs font-semibold">32×24</button>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-1.5">
+                                    <span class="text-xs text-slate-300">Colore Sfondo</span>
+                                    <div class="flex items-center gap-2">
+                                        <input id="mapBgColorInput" type="color" value="#111827" onchange="setMapBgColor(this.value)" class="h-7 w-10 rounded bg-slate-950 border border-slate-700 cursor-pointer">
+                                        <button type="button" onclick="clearMapBgImage()" class="text-[11px] text-slate-400 hover:text-rose-300" title="Rimuovi immagine sfondo">No Img</button>
+                                    </div>
+                                </div>
+                                <label class="block cursor-pointer rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-center text-amber-200 transition">
+                                    <i class="fa-solid fa-image mr-1.5 text-amber-400"></i>Carica Immagine Sfondo
+                                    <input type="file" id="mapBgInput" accept="image/*" class="hidden" onchange="handleMapBgUpload(event)">
+                                </label>
+                                <button type="button" onclick="clearScenarioWalls()" class="w-full rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 px-3 py-1.5 text-xs font-semibold text-rose-200 transition">
+                                    <i class="fa-solid fa-broom mr-1.5"></i>Svuota Muri & Porte Scenario
+                                </button>
+                            </div>
+
+                            <div class="border-t border-slate-800/70 pt-2.5 space-y-2">
+                                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                                    <i class="fa-solid fa-user-plus mr-1"></i>Aggiungi Pedina / Mostro
+                                </div>
+                                <input id="newTokenNameInput" type="text" placeholder="Nome pedina o mostro..." class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-1.5 text-xs text-white">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <select id="newTokenKindSelect" class="rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white">
+                                        <option value="PC">Eroe (Giocatore)</option>
+                                        <option value="MONSTER" selected>Mostro / NPC</option>
+                                    </select>
+                                    <select id="newTokenShapeSelect" class="rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white">
+                                        <option value="circle">Cerchio</option>
+                                        <option value="square">Quadrato</option>
+                                        <option value="shield">Scudo</option>
+                                        <option value="diamond">Rombo</option>
+                                    </select>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2 items-center">
+                                    <div class="flex items-center gap-2">
+                                        <input id="newTokenColorInput" type="color" value="#ef4444" class="h-8 w-10 rounded bg-slate-900 border border-slate-700 cursor-pointer">
+                                        <span class="text-xs text-slate-400">Colore</span>
+                                    </div>
+                                    <input id="newTokenHpInput" type="number" min="1" max="999" value="20" class="rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white" placeholder="PF">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] text-slate-400 mb-1">Giocatore Proprietario (opzionale)</label>
+                                    <select id="newTokenOwnerSelect" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white"></select>
+                                </div>
+                                <button type="button" onclick="createTokenFromDmForm()" class="w-full rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2 text-xs transition">
+                                    <i class="fa-solid fa-plus mr-1"></i>Inserisci sulla Mappa
+                                </button>
+                            </div>
+                        </div>
+                    </details>
+
+                    <!-- Tendina 2: Giocatori al Tavolo -->
+                    <details class="group rounded-xl bg-slate-950/85 border border-slate-800">
+                        <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-sky-300 select-none">
+                            <span><i class="fa-solid fa-users mr-1.5"></i>Giocatori al Tavolo</span>
+                            <span class="flex items-center gap-2">
+                                <span id="panelPlayerCount" class="font-mono text-[11px] text-slate-300">0 / 10</span>
+                                <i class="fa-solid fa-chevron-down text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                            </span>
+                        </summary>
+                        <div class="px-3 pb-3 pt-2 border-t border-slate-800/70">
+                            <div id="participantsList" class="space-y-1.5 max-h-36 overflow-y-auto pr-1"></div>
+                        </div>
+                    </details>
+
+                    <!-- Tendina 3: Iniziativa / Turni -->
+                    <details class="group rounded-xl bg-slate-950/85 border border-slate-800">
+                        <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-300 select-none">
+                            <span><i class="fa-solid fa-hourglass-half mr-1.5"></i>Iniziativa (Round <span id="roundNumberBadge">1</span>)</span>
+                            <i class="fa-solid fa-chevron-down text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                        </summary>
+                        <div class="px-3 pb-3 pt-2 space-y-2 border-t border-slate-800/70">
+                            <button type="button" onclick="advanceTurn()" class="w-full rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition">
+                                Prossimo Turno <i class="fa-solid fa-forward-step ml-1"></i>
+                            </button>
+                            <div id="initiativeList" class="space-y-1 max-h-32 overflow-y-auto pr-1"></div>
+                        </div>
+                    </details>
+
+                    <!-- Tendina 4: Lanciatore Dadi -->
+                    <details open class="group rounded-xl bg-slate-950/85 border border-slate-800">
+                        <summary class="cursor-pointer list-none flex items-center justify-between px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-amber-400 select-none">
+                            <span><i class="fa-solid fa-dice-d20 mr-1.5"></i>Lancia Dadi</span>
+                            <i class="fa-solid fa-chevron-down text-slate-400 transition-transform duration-200 group-open:rotate-180"></i>
+                        </summary>
+                        <div class="px-3 pb-3 pt-2 space-y-2 border-t border-slate-800/70">
+                            <div class="grid grid-cols-4 gap-1.5">
+                                <button type="button" onclick="rollDice(4)" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs font-bold text-amber-200 transition">d4</button>
+                                <button type="button" onclick="rollDice(6)" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs font-bold text-amber-200 transition">d6</button>
+                                <button type="button" onclick="rollDice(8)" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs font-bold text-amber-200 transition">d8</button>
+                                <button type="button" onclick="rollDice(10)" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs font-bold text-amber-200 transition">d10</button>
+                                <button type="button" onclick="rollDice(12)" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs font-bold text-amber-200 transition">d12</button>
+                                <button type="button" onclick="rollDice(20)" class="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 py-1.5 text-xs font-bold text-amber-300 transition">d20</button>
+                                <button type="button" onclick="rollDice(100)" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1.5 text-xs font-bold text-amber-200 transition">d100</button>
+                                <div class="flex items-center">
+                                    <input id="diceModInput" type="number" value="0" min="-99" max="99" title="Modificatore tiro" class="w-full rounded-lg bg-slate-900 border border-slate-700 px-1.5 py-1.5 text-xs font-mono text-center text-white focus:border-amber-500 focus:outline-none">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-1.5 text-[11px]">
+                                <button type="button" id="diceModeNormalBtn" onclick="setDiceRollMode('normal')" class="rounded-lg bg-sky-500/20 border border-sky-500/50 py-1 font-semibold text-sky-200 transition">Normale</button>
+                                <button type="button" id="diceModeAdvBtn" onclick="setDiceRollMode('adv')" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1 font-semibold text-slate-300 transition">Vantaggio</button>
+                                <button type="button" id="diceModeDisBtn" onclick="setDiceRollMode('dis')" class="rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1 font-semibold text-slate-300 transition">Svantaggio</button>
+                            </div>
+
+                            <div id="lastDiceResultBox" class="rounded-xl bg-slate-900 border border-amber-500/30 px-2.5 py-1.5 text-center">
+                                <div class="text-[11px] text-slate-400">Nessun tiro ancora effettuato</div>
+                                <div class="text-base font-bold font-mono text-amber-300">—</div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </aside>
+        </div>
+    </section>
+
+    <!-- Modale Creazione / Modifica Pedina Personale del Giocatore -->
+    <div id="playerHeroModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="font-fantasy text-base font-bold text-sky-300">
+                    <i class="fa-solid fa-user-astronaut mr-2"></i>La Tua Pedina Eroe
+                </h3>
+                <button type="button" onclick="closePlayerHeroModal()" class="text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Nome Personaggio</label>
+                    <input id="modalHeroNameInput" type="text" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Forma</label>
+                        <select id="modalHeroShapeSelect" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white">
+                            <option value="circle">Cerchio</option>
+                            <option value="shield">Scudo</option>
+                            <option value="square">Quadrato</option>
+                            <option value="diamond">Rombo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-400 mb-1">Colore Pedina</label>
+                        <input id="modalHeroColorInput" type="color" value="#38bdf8" class="h-10 w-full rounded-xl bg-slate-950 border border-slate-700 cursor-pointer">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-400 mb-1">Foto / Ritratto dal Dispositivo</label>
+                    <input type="file" id="modalHeroPhotoInput" accept="image/*" onchange="handleModalHeroPhotoChange(event)" class="w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-amber-300 hover:file:bg-slate-700">
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closePlayerHeroModal()" class="rounded-xl bg-slate-800 hover:bg-slate-700 px-4 py-2 text-xs font-semibold text-slate-300">Annulla</button>
+                <button type="button" onclick="saveMyHeroToken()" class="rounded-xl bg-sky-500 hover:bg-sky-400 px-4 py-2 text-xs font-bold text-slate-950">Salva Pedina</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==================== COSTANTI & NOTIFICHE ==================== */
+        const MAX_PLAYERS = 10;
+        const MAX_SCENARIOS = 15;
+        const STORAGE_KEY_PREFS = 'aethertable_vtt_prefs_v3';
+        const STORAGE_KEY_SCENARIOS = 'aethertable_vtt_scenarios_v3';
+
+        let toastTimeout = null;
+        function showToast(message, type = 'info') {
+            window.lastToastMessage = message;
+            const banner = document.getElementById('toastBanner');
+            const msgEl = document.getElementById('toastMessage');
+            const iconEl = document.getElementById('toastIcon');
+            if (!banner || !msgEl || !iconEl) return;
+
+            msgEl.textContent = message;
+            iconEl.className = 'fa-solid ' + (
+                type === 'error' ? 'fa-circle-exclamation text-rose-400' :
+                type === 'success' ? 'fa-circle-check text-emerald-400' :
+                'fa-circle-info text-amber-400'
+            );
+
+            banner.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 3200);
+        }
+        window.showToast = showToast;
+
+        /* ==================== CODICE STANZA (MAX 6 CARATTERI) ==================== */
+        function generateShortRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function sanitizeRoomCode(raw) {
+            return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        }
+
+        function updateLobbyRoomCodeDisplay() {
+            const badge = document.getElementById('lobbyRoomCodeBadge');
+            if (badge) badge.textContent = state.roomCode || '------';
+        }
+
+        function copyLobbyRoomCode() {
+            copyTextToClipboard(state.roomCode, 'Codice stanza copiato');
+        }
+
+        function copyActiveRoomCode() {
+            copyTextToClipboard(state.roomCode, 'Codice stanza copiato');
+        }
+
+        function regenerateLobbyRoomCode() {
+            state.roomCode = generateShortRoomCode();
+            updateLobbyRoomCodeDisplay();
+            savePreferences();
+            showToast(`Nuovo codice stanza generato: ${state.roomCode}`, 'info');
+        }
+
+        function copyTextToClipboard(text, successMsg) {
+            if (!text) return;
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast(`${successMsg}: ${text}`, 'success');
+            } catch (_) {
+                showToast(`Codice: ${text}`, 'info');
+            }
+        }
+
+        /* ==================== SCENARI INDIPENDENTI (MAX 15) ==================== */
+        function createDefaultScenarios() {
+            return [
+                {
+                    id: 'scen-dungeon',
+                    name: 'Sotterraneo Antico',
+                    theme: 'dungeon',
+                    cols: 24,
+                    rows: 18,
+                    bgColor: '#111827',
+                    bgImageUrl: '',
+                    tokens: [
+                        { id: 'tok-hero-1', name: 'Aramil', kind: 'PC', ownerName: 'Giocatore 1', shape: 'shield', color: '#38bdf8', hp: 28, maxHp: 28, col: 3, row: 8, photoUrl: '' },
+                        { id: 'tok-mon-1', name: 'Scheletro Guardia', kind: 'MONSTER', ownerName: '', shape: 'circle', color: '#ef4444', hp: 13, maxHp: 13, col: 14, row: 7, photoUrl: '' },
+                        { id: 'tok-mon-2', name: 'Cultista', kind: 'MONSTER', ownerName: '', shape: 'diamond', color: '#f97316', hp: 16, maxHp: 16, col: 16, row: 10, photoUrl: '' }
+                    ],
+                    walls: [
+                        { c1: 8, r1: 4, c2: 8, r2: 13, kind: 'wall', isOpen: false },
+                        { c1: 8, r1: 8, c2: 8, r2: 10, kind: 'door', isOpen: false }
+                    ],
+                    round: 1,
+                    turnIndex: 0
+                },
+                {
+                    id: 'scen-tavern',
+                    name: 'Locanda del Drago Dorato',
+                    theme: 'tavern',
+                    cols: 24,
+                    rows: 18,
+                    bgColor: '#1e1611',
+                    bgImageUrl: '',
+                    tokens: [
+                        { id: 'tok-tav-1', name: 'Bardo Lyra', kind: 'PC', ownerName: 'Giocatore 1', shape: 'circle', color: '#fbbf24', hp: 22, maxHp: 22, col: 5, row: 12, photoUrl: '' },
+                        { id: 'tok-tav-2', name: 'Oste Borin', kind: 'MONSTER', ownerName: '', shape: 'square', color: '#a855f7', hp: 25, maxHp: 25, col: 18, row: 5, photoUrl: '' }
+                    ],
+                    walls: [
+                        { c1: 12, r1: 3, c2: 12, r2: 8, kind: 'wall', isOpen: false },
+                        { c1: 12, r1: 8, c2: 12, r2: 10, kind: 'door', isOpen: true }
+                    ],
+                    round: 1,
+                    turnIndex: 0
+                },
+                {
+                    id: 'scen-forest',
+                    name: 'Radura della Foresta Oscura',
+                    theme: 'forest',
+                    cols: 24,
+                    rows: 18,
+                    bgColor: '#0d1f17',
+                    bgImageUrl: '',
+                    tokens: [
+                        { id: 'tok-for-1', name: 'Ranger Kael', kind: 'PC', ownerName: 'Giocatore 1', shape: 'shield', color: '#34d399', hp: 26, maxHp: 26, col: 4, row: 6, photoUrl: '' },
+                        { id: 'tok-for-2', name: 'Lupo Ombra', kind: 'MONSTER', ownerName: '', shape: 'circle', color: '#f43f5e', hp: 15, maxHp: 15, col: 15, row: 9, photoUrl: '' }
+                    ],
+                    walls: [],
+                    round: 1,
+                    turnIndex: 0
+                }
+            ];
+        }
+
+        function cloneScenario(scen) {
+            return JSON.parse(JSON.stringify(scen));
+        }
+
+        function loadScenariosFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_SCENARIOS);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        return parsed.slice(0, MAX_SCENARIOS);
+                    }
+                }
+            } catch (_) {}
+            return createDefaultScenarios();
+        }
+
+        function saveScenariosToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY_SCENARIOS, JSON.stringify(state.scenarios.slice(0, MAX_SCENARIOS)));
+            } catch (_) {}
+        }
+
+        /* ==================== STATO APPLICAZIONE ==================== */
+        const state = {
+            clientId: 'cli_' + Math.random().toString(36).slice(2, 10),
+            roomCode: generateShortRoomCode(),
+            activeCampaign: 'Cronache di Aether',
+            role: 'DM', // 'DM' oppure 'PLAYER'
+            joinedViaRoomCode: false, // true se entrato tramite codice stanza -> mai in modalità Master
+            localPlayerName: 'Dungeon Master',
+            participants: [], // max 10 giocatori { id, name, role: 'PLAYER', joinedViaCode }
+            scenarios: loadScenariosFromStorage(),
+            activeScenarioIndex: 0,
+            // Stato dell'istanza attiva dello scenario
+            cols: 24,
+            rows: 18,
+            bgColor: '#111827',
+            bgImageUrl: '',
+            tokens: [],
+            walls: [],
+            round: 1,
+            turnIndex: 0,
+            // Strumenti e vista
+            activeTool: 'select', // 'select', 'wall', 'door', 'erase'
+            selectedTokenId: null,
+            clipboardToken: null,
+            zoom: 1,
+            panX: 0,
+            panY: 0,
+            draggingTokenId: null,
+            dragLastCol: null,
+            dragLastRow: null,
+            panningCanvas: false,
+            panStartX: 0,
+            panStartY: 0,
+            drawingWallStart: null,
+            drawingWallCurrent: null,
+            pendingJoinHeroPhotoUrl: '',
+            // Stato lancio dadi e chat
+            diceRollMode: 'normal', // 'normal', 'adv', 'dis'
+            diceHistory: [],
+            chatMessages: []
+        };
+
+        const bgImageCache = new Map();
+        let roomBroadcastChannel = null;
+
+        function getBgImage(url) {
+            if (!url) return null;
+            if (bgImageCache.has(url)) {
+                const entry = bgImageCache.get(url);
+                return entry.complete && entry.naturalWidth > 0 ? entry : null;
+            }
+            const img = new Image();
+            img.onload = () => drawCanvas();
+            img.src = url;
+            bgImageCache.set(url, img);
+            return null;
+        }
+
+        function loadPreferences() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_PREFS);
+                if (!raw) return;
+                const prefs = JSON.parse(raw);
+                if (prefs.roomCode) state.roomCode = sanitizeRoomCode(prefs.roomCode) || generateShortRoomCode();
+                if (prefs.activeCampaign) state.activeCampaign = prefs.activeCampaign;
+            } catch (_) {}
+        }
+
+        function savePreferences() {
+            try {
+                localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
+                    roomCode: state.roomCode,
+                    activeCampaign: state.activeCampaign
+                }));
+            } catch (_) {}
+        }
+
+        /* ==================== SINCRONIZZAZIONE ISTANZA SCENARIO ==================== */
+        function updateGridSizeLabel() {
+            const lbl = document.getElementById('gridSizeLabel');
+            if (lbl) {
+                lbl.textContent = `${state.cols}×${state.rows}`;
+            }
+            const bgColorInp = document.getElementById('mapBgColorInput');
+            if (bgColorInp) {
+                bgColorInp.value = state.bgColor || '#111827';
+            }
+        }
+
+        function setMapBgColor(color) {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.bgColor = color || '#111827';
+            commitActiveScenarioState(true);
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+        }
+
+        function clearMapBgImage() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.bgImageUrl = '';
+            commitActiveScenarioState(true);
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast('Immagine di sfondo rimossa', 'info');
+        }
+
+        function clearScenarioWalls() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.walls = [];
+            commitActiveScenarioState(true);
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast('Muri e porte dello scenario rimossi', 'info');
+        }
+
+        function setGridSize(cols, rows) {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            state.cols = Math.max(8, Math.min(60, Number(cols) || 24));
+            state.rows = Math.max(8, Math.min(60, Number(rows) || 18));
+            state.tokens.forEach(t => {
+                t.col = Math.min(Math.max(0, t.col), state.cols - 1);
+                t.row = Math.min(Math.max(0, t.row), state.rows - 1);
+            });
+            updateGridSizeLabel();
+            commitActiveScenarioState(true);
+            renderLobbyScenariosUI();
+            populateActiveScenarioSelector();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast(`Griglia impostata su ${state.cols}×${state.rows}`, 'info');
+        }
+
+        function handleMapBgUpload(event) {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                state.bgImageUrl = String(reader.result || '');
+                commitActiveScenarioState(true);
+                drawCanvas();
+                broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                showToast('Immagine di sfondo caricata', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function exportAttFile() {
+            if (state.joinedViaRoomCode) return;
+            commitActiveScenarioState(true);
+            const payload = {
+                format: 'AETHERTABLE_ATT_V3',
+                exportedAt: new Date().toISOString(),
+                campaign: state.activeCampaign,
+                roomCode: state.roomCode,
+                scenarios: state.scenarios,
+                activeScenarioIndex: state.activeScenarioIndex,
+                participants: state.participants
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = (state.activeCampaign || 'campagna').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+            a.href = url;
+            a.download = `${safeName}.att`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('File .ATT esportato', 'success');
+        }
+
+        function handleAttFileInput(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(String(reader.result || '{}'));
+                    if (!Array.isArray(data.scenarios) || data.scenarios.length === 0) {
+                        showToast('File .ATT non valido o privo di scenari', 'error');
+                        return;
+                    }
+                    state.activeCampaign = String(data.campaign || state.activeCampaign || 'Campagna');
+                    if (data.roomCode) state.roomCode = sanitizeRoomCode(data.roomCode) || state.roomCode;
+                    state.scenarios = data.scenarios.slice(0, MAX_SCENARIOS).map(cloneScenario);
+                    state.activeScenarioIndex = Math.min(Math.max(0, Number(data.activeScenarioIndex) || 0), state.scenarios.length - 1);
+                    if (Array.isArray(data.participants)) {
+                        state.participants = data.participants.slice(0, MAX_PLAYERS);
+                    }
+                    saveScenariosToStorage();
+                    savePreferences();
+                    updateLobbyRoomCodeDisplay();
+                    renderLobbyScenariosUI();
+                    const campInp = document.getElementById('campaignNameInput');
+                    if (campInp) campInp.value = state.activeCampaign;
+                    showToast(`Campagna "${state.activeCampaign}" caricata da .ATT`, 'success');
+                } catch (_) {
+                    showToast('Errore nella lettura del file .ATT', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function loadScenarioInstance(index) {
+            if (!Array.isArray(state.scenarios) || state.scenarios.length === 0) {
+                state.scenarios = createDefaultScenarios();
+            }
+            const safeIdx = Math.min(Math.max(0, Number(index) || 0), state.scenarios.length - 1);
+            state.activeScenarioIndex = safeIdx;
+            const scen = state.scenarios[safeIdx];
+
+            state.cols = Number(scen.cols) || 24;
+            state.rows = Number(scen.rows) || 18;
+            state.bgColor = scen.bgColor || '#111827';
+            state.bgImageUrl = scen.bgImageUrl || '';
+            state.tokens = Array.isArray(scen.tokens) ? JSON.parse(JSON.stringify(scen.tokens)) : [];
+            state.walls = Array.isArray(scen.walls) ? JSON.parse(JSON.stringify(scen.walls)) : [];
+            state.round = Number(scen.round) || 1;
+            state.turnIndex = Number(scen.turnIndex) || 0;
+            state.selectedTokenId = null;
+
+            updateGridSizeLabel();
+            populateActiveScenarioSelector();
+            renderInitiativeList();
+            updateSelectedTokenBar();
+            drawCanvas();
+        }
+
+        function commitActiveScenarioState(persist = true) {
+            const scen = state.scenarios[state.activeScenarioIndex];
+            if (!scen) return;
+            scen.cols = state.cols;
+            scen.rows = state.rows;
+            scen.bgColor = state.bgColor;
+            scen.bgImageUrl = state.bgImageUrl;
+            scen.tokens = JSON.parse(JSON.stringify(state.tokens));
+            scen.walls = JSON.parse(JSON.stringify(state.walls));
+            scen.round = state.round;
+            scen.turnIndex = state.turnIndex;
+            if (persist) {
+                saveScenariosToStorage();
+            }
+        }
+
+        function switchActiveScenario(newIndex) {
+            commitActiveScenarioState(true);
+            loadScenarioInstance(newIndex);
+            broadcastRoomMessage({
+                type: 'FULL_SYNC',
+                payload: buildRoomSyncSnapshot()
+            });
+            const current = state.scenarios[state.activeScenarioIndex];
+            if (current) {
+                showToast(`Scenario attivo: ${current.name}`, 'info');
+            }
+        }
+
+        /* ==================== GESTIONE SCENARI IN LOBBY (MAX 15) ==================== */
+        function renderLobbyScenariosUI() {
+            const badge = document.getElementById('scenarioCountBadge');
+            const select = document.getElementById('lobbyScenarioSelect');
+            const list = document.getElementById('scenarioListContainer');
+            if (!badge || !select || !list) return;
+
+            badge.textContent = `${state.scenarios.length} / ${MAX_SCENARIOS} Scenari`;
+            const prevSelected = select.value || state.scenarios[state.activeScenarioIndex]?.id || '';
+
+            select.innerHTML = '';
+            state.scenarios.forEach((scen, idx) => {
+                const opt = document.createElement('option');
+                opt.value = scen.id;
+                opt.textContent = `${scen.name} (${scen.cols}×${scen.rows})`;
+                if (scen.id === prevSelected || (!prevSelected && idx === state.activeScenarioIndex)) {
+                    opt.selected = true;
+                }
+                select.appendChild(opt);
+            });
+
+            list.innerHTML = '';
+            state.scenarios.forEach((scen, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 rounded-xl bg-slate-950/90 border border-slate-800 px-3 py-2 text-xs';
+                row.innerHTML = `
+                    <div class="truncate">
+                        <span class="font-semibold text-slate-200">${escapeHtml(scen.name)}</span>
+                        <span class="ml-2 text-[11px] text-slate-400">${scen.cols}×${scen.rows} • ${scen.tokens.length} pedine</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="renameScenario(${idx})" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-2 py-1 text-amber-300" title="Rinomina scenario">
+                            <i class="fa-solid fa-pen"></i>
+                        </button>
+                        <button type="button" onclick="deleteScenario(${idx})" class="rounded-lg bg-slate-800 hover:bg-rose-950 px-2 py-1 text-rose-400" title="Elimina scenario">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+                list.appendChild(row);
+            });
+        }
+
+        function createCustomScenario() {
+            if (state.scenarios.length >= MAX_SCENARIOS) {
+                showToast(`Limite massimo di ${MAX_SCENARIOS} scenari raggiunto`, 'error');
+                return;
+            }
+            const nameInput = document.getElementById('newScenarioNameInput');
+            const themeSelect = document.getElementById('newScenarioThemeSelect');
+            const sizeSelect = document.getElementById('newScenarioSizeSelect');
+            const name = (nameInput?.value || '').trim();
+            if (!name) {
+                showToast('Inserisci un nome per il nuovo scenario', 'error');
+                return;
+            }
+
+            const [colsStr, rowsStr] = (sizeSelect?.value || '24x18').split('x');
+            const cols = Number(colsStr) || 24;
+            const rows = Number(rowsStr) || 18;
+            const theme = themeSelect?.value || 'dungeon';
+            const bgMap = { dungeon: '#111827', tavern: '#1e1611', forest: '#0d1f17' };
+
+            const newScen = {
+                id: 'scen_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name,
+                theme,
+                cols,
+                rows,
+                bgColor: bgMap[theme] || '#111827',
+                bgImageUrl: '',
+                tokens: [],
+                walls: [],
+                round: 1,
+                turnIndex: 0
+            };
+
+            state.scenarios.push(newScen);
+            saveScenariosToStorage();
+            if (nameInput) nameInput.value = '';
+            renderLobbyScenariosUI();
+            const sel = document.getElementById('lobbyScenarioSelect');
+            if (sel) sel.value = newScen.id;
+            showToast(`Scenario "${name}" creato`, 'success');
+        }
+
+        function renameScenario(index) {
+            const scen = state.scenarios[index];
+            if (!scen) return;
+            const proposed = prompt('Nuovo nome dello scenario:', scen.name);
+            if (proposed === null) return;
+            const cleanName = proposed.trim();
+            if (!cleanName) {
+                showToast('Il nome dello scenario non può essere vuoto', 'error');
+                return;
+            }
+            scen.name = cleanName;
+            saveScenariosToStorage();
+            renderLobbyScenariosUI();
+            populateActiveScenarioSelector();
+            showToast(`Scenario rinominato in "${cleanName}"`, 'success');
+        }
+
+        function deleteScenario(index) {
+            if (state.scenarios.length <= 1) {
+                showToast('Deve rimanere almeno uno scenario disponibile', 'error');
+                return;
+            }
+            const removed = state.scenarios[index];
+            state.scenarios.splice(index, 1);
+            if (state.activeScenarioIndex >= state.scenarios.length) {
+                state.activeScenarioIndex = state.scenarios.length - 1;
+            }
+            saveScenariosToStorage();
+            renderLobbyScenariosUI();
+            populateActiveScenarioSelector();
+            showToast(`Scenario "${removed?.name || ''}" eliminato`, 'info');
+        }
+
+        function populateActiveScenarioSelector() {
+            const sel = document.getElementById('activeMapSelector');
+            if (!sel) return;
+            sel.innerHTML = '';
+            state.scenarios.forEach((scen, idx) => {
+                const opt = document.createElement('option');
+                opt.value = String(idx);
+                opt.textContent = `${scen.name} (${scen.cols}×${scen.rows})`;
+                if (idx === state.activeScenarioIndex) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        /* ==================== GIOCATORI (MAX 10) & PERMESSI ==================== */
+        function getPlayerCount() {
+            return state.participants.filter(p => p.role === 'PLAYER').length;
+        }
+
+        function ensurePlayerJoined(playerName, joinedViaCode = false) {
+            const cleanName = String(playerName || '').trim() || 'Giocatore';
+            const existing = state.participants.find(p => p.name.toLowerCase() === cleanName.toLowerCase());
+            if (existing) {
+                existing.role = 'PLAYER';
+                if (joinedViaCode) existing.joinedViaCode = true;
+                return { ok: true, participant: existing };
+            }
+            if (getPlayerCount() >= MAX_PLAYERS) {
+                return { ok: false, reason: `Limite massimo di ${MAX_PLAYERS} giocatori raggiunto` };
+            }
+            const entry = {
+                id: 'pl_' + Math.random().toString(36).slice(2, 8),
+                name: cleanName,
+                role: 'PLAYER',
+                joinedViaCode: Boolean(joinedViaCode)
+            };
+            state.participants.push(entry);
+            return { ok: true, participant: entry };
+        }
+
+        function removeParticipant(index) {
+            if (state.joinedViaRoomCode) return;
+            state.participants.splice(index, 1);
+            updateRosterCounters();
+            populateOwnerSelects();
+        }
+
+        function updateRosterCounters() {
+            const count = getPlayerCount();
+            const badge = document.getElementById('rosterCounterBadge');
+            if (badge) badge.textContent = `Giocatori: ${count}/${MAX_PLAYERS}`;
+            const panelCount = document.getElementById('panelPlayerCount');
+            if (panelCount) panelCount.textContent = `${count} / ${MAX_PLAYERS}`;
+
+            const list = document.getElementById('participantsList');
+            if (!list) return;
+            list.innerHTML = '';
+            const players = state.participants.filter(p => p.role === 'PLAYER');
+            if (players.length === 0) {
+                list.innerHTML = '<div class="text-xs text-slate-500">Nessun giocatore connesso.</div>';
+                return;
+            }
+            players.forEach((p, idx) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-xs';
+                const canRemove = state.role === 'DM' && !state.joinedViaRoomCode;
+                item.innerHTML = `
+                    <span class="font-medium text-slate-200 truncate">${escapeHtml(p.name)}</span>
+                    ${canRemove ? `<button type="button" onclick="removeParticipant(${idx})" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-xmark"></i></button>` : '<span class="text-[10px] text-sky-400">Giocatore</span>'}
+                `;
+                list.appendChild(item);
+            });
+            populateOwnerSelects();
+        }
+
+        function populateOwnerSelects() {
+            const sel = document.getElementById('newTokenOwnerSelect');
+            if (!sel) return;
+            const prev = sel.value;
+            sel.innerHTML = '<option value="">Nessun giocatore assegnato</option>';
+            state.participants.filter(p => p.role === 'PLAYER').forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.name;
+                opt.textContent = p.name;
+                sel.appendChild(opt);
+            });
+            if (prev) sel.value = prev;
+        }
+
+        function getRoleLabel(role) {
+            return role === 'DM' ? 'DM' : 'Giocatore';
+        }
+
+        function cycleRole() {
+            if (state.joinedViaRoomCode) {
+                state.role = 'PLAYER';
+                updateRoleUI();
+                showToast('I giocatori entrati con codice stanza non possono accedere alla modalità Master', 'error');
+                return;
+            }
+            state.role = state.role === 'DM' ? 'PLAYER' : 'DM';
+            if (state.role === 'PLAYER') {
+                const firstPl = state.participants.find(p => p.role === 'PLAYER');
+                state.localPlayerName = firstPl ? firstPl.name : 'Giocatore';
+            } else {
+                state.localPlayerName = 'Dungeon Master';
+            }
+            updateRoleUI();
+            renderLeftToolbar();
+            updateSelectedTokenBar();
+            drawCanvas();
+            showToast(`Visuale attiva: ${getRoleLabel(state.role)}`, 'info');
+        }
+        window.cycleRole = cycleRole;
+
+        function updateRoleUI() {
+            if (state.joinedViaRoomCode) {
+                state.role = 'PLAYER';
+            }
+            const labelEl = document.getElementById('roleBadgeLabel');
+            const toggleBtn = document.getElementById('roleToggleButton');
+            const dmPanel = document.getElementById('dmControlsPanel');
+            const saveAttBtn = document.getElementById('saveAttButton');
+
+            if (labelEl) labelEl.textContent = getRoleLabel(state.role);
+            if (dmPanel) {
+                const showDm = state.role === 'DM' && !state.joinedViaRoomCode;
+                dmPanel.classList.toggle('hidden', !showDm);
+                if (showDm) dmPanel.open = true;
+            }
+            if (saveAttBtn) saveAttBtn.classList.toggle('hidden', state.joinedViaRoomCode);
+            if (toggleBtn) {
+                toggleBtn.classList.toggle('hidden', state.joinedViaRoomCode);
+            }
+            if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                populateOwnerSelects();
+                updateGridSizeLabel();
+            }
+        }
+
+        /* ==================== CONTROLLO PEDINA PROPRIA DEL GIOCATORE ==================== */
+        function getMyHeroToken() {
+            if (!state.localPlayerName) return null;
+            const norm = state.localPlayerName.trim().toLowerCase();
+            return state.tokens.find(t =>
+                t.kind === 'PC' && String(t.ownerName || '').trim().toLowerCase() === norm
+            ) || null;
+        }
+
+        function canControlToken(token) {
+            if (!token) return false;
+            if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                return true;
+            }
+            const myName = String(state.localPlayerName || '').trim().toLowerCase();
+            const owner = String(token.ownerName || '').trim().toLowerCase();
+            return Boolean(myName && owner && myName === owner && token.kind === 'PC');
+        }
+
+        function handleJoinHeroPhotoChange(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                state.pendingJoinHeroPhotoUrl = String(reader.result || '');
+                const st = document.getElementById('joinHeroPhotoStatus');
+                if (st) st.textContent = `Foto caricata: ${file.name}`;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleModalHeroPhotoChange(event) {
+            const file = event.target?.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                state.pendingModalHeroPhotoUrl = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function openPlayerHeroModal() {
+            const existing = getMyHeroToken();
+            const nameInp = document.getElementById('modalHeroNameInput');
+            const shapeSel = document.getElementById('modalHeroShapeSelect');
+            const colorInp = document.getElementById('modalHeroColorInput');
+            state.pendingModalHeroPhotoUrl = existing?.photoUrl || '';
+
+            if (nameInp) nameInp.value = existing ? existing.name : (state.localPlayerName || 'Eroe');
+            if (shapeSel) shapeSel.value = existing?.shape || 'circle';
+            if (colorInp) colorInp.value = existing?.color || '#38bdf8';
+
+            document.getElementById('playerHeroModal')?.classList.remove('hidden');
+        }
+
+        function closePlayerHeroModal() {
+            document.getElementById('playerHeroModal')?.classList.add('hidden');
+        }
+
+        function saveMyHeroToken() {
+            const heroName = (document.getElementById('modalHeroNameInput')?.value || '').trim() || (state.localPlayerName || 'Eroe');
+            const shape = document.getElementById('modalHeroShapeSelect')?.value || 'circle';
+            const color = document.getElementById('modalHeroColorInput')?.value || '#38bdf8';
+
+            let tok = getMyHeroToken();
+            if (!tok) {
+                const pos = findFreeGridCell(2, Math.floor(state.rows / 2));
+                tok = {
+                    id: 'tok_hero_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    name: heroName,
+                    kind: 'PC',
+                    ownerName: state.localPlayerName || 'Giocatore',
+                    shape,
+                    color,
+                    hp: 25,
+                    maxHp: 25,
+                    col: pos.col,
+                    row: pos.row,
+                    photoUrl: state.pendingModalHeroPhotoUrl || ''
+                };
+                state.tokens.push(tok);
+            } else {
+                tok.name = heroName;
+                tok.shape = shape;
+                tok.color = color;
+                if (state.pendingModalHeroPhotoUrl) {
+                    tok.photoUrl = state.pendingModalHeroPhotoUrl;
+                }
+            }
+
+            state.selectedTokenId = tok.id;
+            commitActiveScenarioState(true);
+            closePlayerHeroModal();
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast('La tua pedina Eroe è pronta sulla mappa', 'success');
+        }
+
+        function findFreeGridCell(startCol, startRow) {
+            const occupied = new Set(state.tokens.map(t => `${t.col},${t.row}`));
+            for (let radius = 0; radius < Math.max(state.cols, state.rows); radius++) {
+                for (let dr = -radius; dr <= radius; dr++) {
+                    for (let dc = -radius; dc <= radius; dc++) {
+                        const c = Math.min(Math.max(0, startCol + dc), state.cols - 1);
+                        const r = Math.min(Math.max(0, startRow + dr), state.rows - 1);
+                        if (!occupied.has(`${c},${r}`)) return { col: c, row: r };
+                    }
+                }
+            }
+            return { col: 0, row: 0 };
+        }
+
+        /* ==================== AVVIO & INGRESSO CON CODICE STANZA ==================== */
+        function startCampaign() {
+            const campInput = document.getElementById('campaignNameInput');
+            const scenSelect = document.getElementById('lobbyScenarioSelect');
+            state.activeCampaign = (campInput?.value || '').trim() || 'Cronache di Aether';
+            if (!state.roomCode) state.roomCode = generateShortRoomCode();
+            state.joinedViaRoomCode = false;
+            state.role = 'DM';
+            state.localPlayerName = 'Dungeon Master';
+
+            const chosenId = scenSelect?.value;
+            const foundIdx = state.scenarios.findIndex(s => s.id === chosenId);
+            const startIdx = foundIdx >= 0 ? foundIdx : state.activeScenarioIndex;
+
+            savePreferences();
+            showVttScreen(startIdx);
+            setupRoomSyncChannel();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast(`Partita avviata • Codice Stanza: ${state.roomCode}`, 'success');
+        }
+        window.startCampaign = startCampaign;
+
+        function joinGameWithRoomCode() {
+            const nameInp = document.getElementById('joinPlayerNameInput');
+            const codeInp = document.getElementById('joinRoomCodeInput');
+            const heroNameInp = document.getElementById('joinHeroNameInput');
+            const heroShapeSel = document.getElementById('joinHeroShapeSelect');
+            const heroColorInp = document.getElementById('joinHeroColorInput');
+
+            const playerName = (nameInp?.value || '').trim();
+            const code = sanitizeRoomCode(codeInp?.value || '');
+
+            if (!playerName) {
+                showToast('Inserisci il tuo nome giocatore', 'error');
+                return;
+            }
+            if (!code) {
+                showToast('Inserisci un codice stanza valido (max 6 caratteri)', 'error');
+                return;
+            }
+
+            const check = ensurePlayerJoined(playerName, true);
+            if (!check.ok) {
+                showToast(check.reason, 'error');
+                return;
+            }
+
+            state.roomCode = code;
+            state.joinedViaRoomCode = true;
+            state.role = 'PLAYER';
+            state.localPlayerName = check.participant.name;
+            state.activeTool = 'select';
+
+            showVttScreen(state.activeScenarioIndex);
+            setupRoomSyncChannel();
+
+            // Crea o aggiorna la pedina Eroe del giocatore entrante
+            const heroTitle = (heroNameInp?.value || '').trim() || `${check.participant.name} Eroe`;
+            const heroShape = heroShapeSel?.value || 'circle';
+            const heroColor = heroColorInp?.value || '#38bdf8';
+
+            let myHero = getMyHeroToken();
+            if (!myHero) {
+                const pos = findFreeGridCell(2, 2 + (getPlayerCount() % Math.max(1, state.rows - 3)));
+                myHero = {
+                    id: 'tok_' + state.clientId + '_' + Date.now().toString(36),
+                    name: heroTitle,
+                    kind: 'PC',
+                    ownerName: check.participant.name,
+                    shape: heroShape,
+                    color: heroColor,
+                    hp: 25,
+                    maxHp: 25,
+                    col: pos.col,
+                    row: pos.row,
+                    photoUrl: state.pendingJoinHeroPhotoUrl || ''
+                };
+                state.tokens.push(myHero);
+            } else {
+                myHero.name = heroTitle;
+                myHero.shape = heroShape;
+                myHero.color = heroColor;
+                if (state.pendingJoinHeroPhotoUrl) myHero.photoUrl = state.pendingJoinHeroPhotoUrl;
+            }
+
+            state.selectedTokenId = myHero.id;
+            commitActiveScenarioState(true);
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+
+            broadcastRoomMessage({
+                type: 'PLAYER_JOIN',
+                participant: check.participant,
+                heroToken: myHero
+            });
+
+            showToast(`Entrato come ${check.participant.name} • Puoi muovere solo la tua pedina`, 'success');
+        }
+        window.joinGameWithRoomCode = joinGameWithRoomCode;
+
+        function showVttScreen(scenarioIdx) {
+            document.getElementById('lobbyScreen')?.classList.add('hidden');
+            document.getElementById('vttScreen')?.classList.remove('hidden');
+
+            const titleEl = document.getElementById('headerCampaignTitle');
+            const codeEl = document.getElementById('headerRoomCode');
+            if (titleEl) titleEl.textContent = state.activeCampaign;
+            if (codeEl) codeEl.textContent = state.roomCode;
+
+            loadScenarioInstance(scenarioIdx);
+            updateRoleUI();
+            updateRosterCounters();
+            renderLeftToolbar();
+            resizeCanvasToContainer();
+        }
+
+        function returnToLobby() {
+            commitActiveScenarioState(true);
+            teardownRoomSyncChannel();
+            state.draggingTokenId = null;
+            state.panningCanvas = false;
+            state.drawingWallStart = null;
+            document.getElementById('vttScreen')?.classList.add('hidden');
+            document.getElementById('lobbyScreen')?.classList.remove('hidden');
+            updateLobbyRoomCodeDisplay();
+            renderLobbyScenariosUI();
+        }
+        window.returnToLobby = returnToLobby;
+
+        /* ==================== SINCRONIZZAZIONE MULTIGIOCATORE ==================== */
+        function setupRoomSyncChannel() {
+            teardownRoomSyncChannel();
+            const code = sanitizeRoomCode(state.roomCode);
+            if (!code) return;
+            try {
+                if ('BroadcastChannel' in window) {
+                    roomBroadcastChannel = new BroadcastChannel('aethertable_room_' + code);
+                    roomBroadcastChannel.onmessage = (ev) => {
+                        if (ev?.data) handleIncomingRoomMessage(ev.data);
+                    };
+                }
+            } catch (_) {}
+        }
+
+        function teardownRoomSyncChannel() {
+            if (roomBroadcastChannel) {
+                try { roomBroadcastChannel.close(); } catch (_) {}
+                roomBroadcastChannel = null;
+            }
+        }
+
+        function broadcastRoomMessage(msg) {
+            if (!msg || !state.roomCode) return;
+            const envelope = {
+                ...msg,
+                senderId: state.clientId,
+                roomCode: sanitizeRoomCode(state.roomCode),
+                timestamp: Date.now()
+            };
+            try {
+                if (roomBroadcastChannel) roomBroadcastChannel.postMessage(envelope);
+            } catch (_) {}
+        }
+
+        function buildRoomSyncSnapshot() {
+            commitActiveScenarioState(false);
+            return {
+                campaign: state.activeCampaign,
+                scenarios: state.scenarios,
+                activeScenarioIndex: state.activeScenarioIndex,
+                participants: state.participants
+            };
+        }
+
+        function handleIncomingRoomMessage(msg) {
+            if (!msg || msg.senderId === state.clientId) return;
+            if (msg.roomCode && sanitizeRoomCode(msg.roomCode) !== sanitizeRoomCode(state.roomCode)) return;
+
+            if (msg.type === 'FULL_SYNC' && msg.payload) {
+                if (msg.payload.campaign) {
+                    state.activeCampaign = msg.payload.campaign;
+                    const tEl = document.getElementById('headerCampaignTitle');
+                    if (tEl) tEl.textContent = state.activeCampaign;
+                }
+                if (Array.isArray(msg.payload.scenarios) && msg.payload.scenarios.length > 0) {
+                    state.scenarios = msg.payload.scenarios.slice(0, MAX_SCENARIOS);
+                    const nextIdx = Math.min(Math.max(0, Number(msg.payload.activeScenarioIndex) || 0), state.scenarios.length - 1);
+                    loadScenarioInstance(nextIdx);
+                }
+                if (Array.isArray(msg.payload.participants)) {
+                    state.participants = msg.payload.participants.slice(0, MAX_PLAYERS);
+                    updateRosterCounters();
+                }
+            } else if (msg.type === 'PLAYER_JOIN') {
+                if (msg.participant) {
+                    ensurePlayerJoined(msg.participant.name, true);
+                    updateRosterCounters();
+                }
+                if (msg.heroToken && !state.tokens.some(t => t.id === msg.heroToken.id)) {
+                    state.tokens.push(msg.heroToken);
+                    commitActiveScenarioState(true);
+                    renderInitiativeList();
+                    drawCanvas();
+                }
+                if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                }
+            } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
+                const tok = state.tokens.find(t => t.id === msg.tokenId);
+                if (tok) {
+                    tok.col = Number(msg.col);
+                    tok.row = Number(msg.row);
+                    commitActiveScenarioState(true);
+                    drawCanvas();
+                }
+            } else if (msg.type === 'DICE_ROLL' && msg.entry) {
+                appendDiceHistoryEntry(msg.entry, false);
+            } else if (msg.type === 'CHAT_MSG' && msg.message) {
+                appendChatMessage(msg.message, false);
+            }
+        }
+
+        /* ==================== COLLISIONI FISICHE CON MURI E PORTE ==================== */
+        function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+            const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+                (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+            return (ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy)) &&
+                   (ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy));
+        }
+
+        function isSegmentBlockedBySolidBarrier(x1, y1, x2, y2) {
+            for (const w of state.walls) {
+                if (w.kind === 'door' && w.isOpen) continue;
+                if (segmentsIntersect(x1, y1, x2, y2, w.c1, w.r1, w.c2, w.r2)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function stepTokenTowardTarget(token, targetCol, targetRow) {
+            const clampedCol = Math.min(Math.max(0, Math.round(targetCol)), state.cols - 1);
+            const clampedRow = Math.min(Math.max(0, Math.round(targetRow)), state.rows - 1);
+
+            let curCol = token.col;
+            let curRow = token.row;
+            const steps = Math.max(Math.abs(clampedCol - curCol), Math.abs(clampedRow - curRow), 1);
+
+            for (let i = 1; i <= steps; i++) {
+                const nextCol = Math.round(curCol + ((clampedCol - curCol) * i) / steps);
+                const nextRow = Math.round(curRow + ((clampedRow - curRow) * i) / steps);
+
+                const cx1 = curCol + 0.5;
+                const cy1 = curRow + 0.5;
+                const cx2 = nextCol + 0.5;
+                const cy2 = nextRow + 0.5;
+
+                if (isSegmentBlockedBySolidBarrier(cx1, cy1, cx2, cy2)) {
+                    break;
+                }
+                curCol = nextCol;
+                curRow = nextRow;
+            }
+
+            const moved = curCol !== token.col || curRow !== token.row;
+            token.col = curCol;
+            token.row = curRow;
+            return moved;
+        }
+
+        /* ==================== TOOLBAR & STRUMENTI ==================== */
+        function renderLeftToolbar() {
+            const bar = document.getElementById('leftToolbar');
+            if (!bar) return;
+            bar.innerHTML = '';
+
+            const tools = [
+                { id: 'select', icon: 'fa-arrow-pointer', title: 'Seleziona / Muovi Pedina / Apri-Chiudi Porta', dmOnly: false },
+                { id: 'wall', icon: 'fa-border-all', title: 'Disegna Muro Solido (DM)', dmOnly: true },
+                { id: 'door', icon: 'fa-door-closed', title: 'Disegna Porta (DM)', dmOnly: true },
+                { id: 'erase', icon: 'fa-eraser', title: 'Cancella Muro o Porta (DM)', dmOnly: true }
+            ];
+
+            tools.forEach(t => {
+                if (t.dmOnly && (state.role !== 'DM' || state.joinedViaRoomCode)) return;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const active = state.activeTool === t.id;
+                btn.className = `h-10 w-10 rounded-xl flex items-center justify-center text-sm transition border ${
+                    active
+                        ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow'
+                        : 'bg-slate-800/90 hover:bg-slate-700 text-slate-300 border-slate-700'
+                }`;
+                btn.title = t.title;
+                btn.innerHTML = `<i class="fa-solid ${t.icon}"></i>`;
+                btn.onclick = () => {
+                    state.activeTool = t.id;
+                    state.drawingWallStart = null;
+                    state.drawingWallCurrent = null;
+                    renderLeftToolbar();
+                };
+                bar.appendChild(btn);
+            });
+        }
+
+        /* ==================== PEDINE, COPIA/INCOLLA & TURNI ==================== */
+        function createTokenFromDmForm() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            const name = (document.getElementById('newTokenNameInput')?.value || '').trim() || 'Mostro';
+            const kind = document.getElementById('newTokenKindSelect')?.value || 'MONSTER';
+            const shape = document.getElementById('newTokenShapeSelect')?.value || 'circle';
+            const color = document.getElementById('newTokenColorInput')?.value || '#ef4444';
+            const hp = Math.max(1, Number(document.getElementById('newTokenHpInput')?.value) || 20);
+            const ownerName = kind === 'PC' ? (document.getElementById('newTokenOwnerSelect')?.value || '') : '';
+
+            const pos = findFreeGridCell(Math.floor(state.cols / 2), Math.floor(state.rows / 2));
+            const tok = {
+                id: 'tok_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name,
+                kind,
+                ownerName,
+                shape,
+                color,
+                hp,
+                maxHp: hp,
+                col: pos.col,
+                row: pos.row,
+                photoUrl: ''
+            };
+
+            state.tokens.push(tok);
+            state.selectedTokenId = tok.id;
+            commitActiveScenarioState(true);
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+            showToast(`Aggiunta pedina "${name}"`, 'success');
+        }
+
+        function updateSelectedTokenBar() {
+            const bar = document.getElementById('selectedTokenBar');
+            const tok = state.tokens.find(t => t.id === state.selectedTokenId);
+            if (!bar || !tok) {
+                bar?.classList.add('hidden');
+                return;
+            }
+
+            const controllable = canControlToken(tok);
+            bar.classList.remove('hidden');
+            document.getElementById('selTokenName').textContent = `${tok.name}${tok.ownerName ? ' (' + tok.ownerName + ')' : ''}`;
+            document.getElementById('selTokenHp').textContent = `${tok.hp}/${tok.maxHp}`;
+
+            const delBtn = document.getElementById('selTokenDeleteBtn');
+            const copyBtn = document.getElementById('selTokenCopyBtn');
+            if (delBtn) delBtn.classList.toggle('hidden', !controllable);
+            if (copyBtn) copyBtn.classList.toggle('hidden', state.role !== 'DM' || state.joinedViaRoomCode);
+        }
+
+        function adjustSelectedTokenHp(delta) {
+            const tok = state.tokens.find(t => t.id === state.selectedTokenId);
+            if (!tok || !canControlToken(tok)) {
+                showToast('Puoi modificare solo la tua pedina', 'error');
+                return;
+            }
+            tok.hp = Math.min(tok.maxHp, Math.max(0, tok.hp + delta));
+            commitActiveScenarioState(true);
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+        }
+
+        function copySelectedToken() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode) return;
+            const tok = state.tokens.find(t => t.id === state.selectedTokenId);
+            if (!tok) return;
+            state.clipboardToken = JSON.parse(JSON.stringify(tok));
+            showToast(`Pedina "${tok.name}" copiata (Ctrl+V per incollare)`, 'info');
+        }
+
+        function pasteClipboardToken() {
+            if (state.role !== 'DM' || state.joinedViaRoomCode || !state.clipboardToken) return;
+            const pos = findFreeGridCell(state.clipboardToken.col + 1, state.clipboardToken.row);
+            const clone = {
+                ...JSON.parse(JSON.stringify(state.clipboardToken)),
+                id: 'tok_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                col: pos.col,
+                row: pos.row
+            };
+            state.tokens.push(clone);
+            state.selectedTokenId = clone.id;
+            commitActiveScenarioState(true);
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+        }
+
+        function deleteSelectedToken() {
+            const idx = state.tokens.findIndex(t => t.id === state.selectedTokenId);
+            if (idx < 0) return;
+            const tok = state.tokens[idx];
+            if (!canControlToken(tok)) {
+                showToast('Non puoi eliminare una pedina che non ti appartiene', 'error');
+                return;
+            }
+            state.tokens.splice(idx, 1);
+            state.selectedTokenId = null;
+            commitActiveScenarioState(true);
+            updateSelectedTokenBar();
+            renderInitiativeList();
+            drawCanvas();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+        }
+
+        function renderInitiativeList() {
+            const roundEl = document.getElementById('roundNumberBadge');
+            const listEl = document.getElementById('initiativeList');
+            if (roundEl) roundEl.textContent = String(state.round || 1);
+            if (!listEl) return;
+
+            listEl.innerHTML = '';
+            if (state.tokens.length === 0) {
+                listEl.innerHTML = '<div class="text-xs text-slate-500">Nessuna pedina nello scenario.</div>';
+                return;
+            }
+            if (state.turnIndex >= state.tokens.length) state.turnIndex = 0;
+
+            state.tokens.forEach((t, i) => {
+                const isActive = i === state.turnIndex;
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs border ${
+                    isActive ? 'bg-amber-500/15 border-amber-500/40 text-amber-200 font-semibold' : 'bg-slate-900 border-slate-800 text-slate-300'
+                }`;
+                row.innerHTML = `
+                    <span class="truncate">${escapeHtml(t.name)}</span>
+                    <span class="font-mono text-[11px]">${t.hp}/${t.maxHp} PF</span>
+                `;
+                listEl.appendChild(row);
+            });
+        }
+
+        function advanceTurn() {
+            if (state.tokens.length === 0) return;
+            state.turnIndex++;
+            if (state.turnIndex >= state.tokens.length) {
+                state.turnIndex = 0;
+                state.round += 1;
+            }
+            commitActiveScenarioState(true);
+            renderInitiativeList();
+            broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+        }
+
+        /* ==================== LANCIATORE DADI ==================== */
+        function setDiceRollMode(mode) {
+            state.diceRollMode = ['normal', 'adv', 'dis'].includes(mode) ? mode : 'normal';
+            const normalBtn = document.getElementById('diceModeNormalBtn');
+            const advBtn = document.getElementById('diceModeAdvBtn');
+            const disBtn = document.getElementById('diceModeDisBtn');
+
+            const activeCls = 'rounded-lg bg-sky-500/20 border border-sky-500/50 py-1 font-semibold text-sky-200 transition';
+            const idleCls = 'rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 py-1 font-semibold text-slate-300 transition';
+
+            if (normalBtn) normalBtn.className = state.diceRollMode === 'normal' ? activeCls : idleCls;
+            if (advBtn) advBtn.className = state.diceRollMode === 'adv' ? activeCls : idleCls;
+            if (disBtn) disBtn.className = state.diceRollMode === 'dis' ? activeCls : idleCls;
+        }
+
+        function rollSingleDie(sides) {
+            return Math.floor(Math.random() * sides) + 1;
+        }
+
+        function rollDice(sides) {
+            const safeSides = Math.max(2, Number(sides) || 20);
+            const modInput = document.getElementById('diceModInput');
+            const mod = Number.isFinite(Number(modInput?.value)) ? Math.trunc(Number(modInput.value)) : 0;
+            const mode = state.diceRollMode || 'normal';
+
+            const r1 = rollSingleDie(safeSides);
+            let chosen = r1;
+            let detailRolls = [r1];
+            let modeLabel = '';
+
+            if (mode === 'adv' || mode === 'dis') {
+                const r2 = rollSingleDie(safeSides);
+                detailRolls = [r1, r2];
+                chosen = mode === 'adv' ? Math.max(r1, r2) : Math.min(r1, r2);
+                modeLabel = mode === 'adv' ? ' (Vantaggio)' : ' (Svantaggio)';
+            }
+
+            const total = chosen + mod;
+            const modText = mod > 0 ? ` + ${mod}` : (mod < 0 ? ` - ${Math.abs(mod)}` : '');
+            const rollsSummary = detailRolls.length > 1
+                ? `[${detailRolls.join(', ')} -> ${chosen}]${modText}`
+                : `[${chosen}]${modText}`;
+
+            const entry = {
+                id: 'roll_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                actor: state.localPlayerName || 'Giocatore',
+                formula: `d${safeSides}${modeLabel}${mod !== 0 ? (mod > 0 ? `+${mod}` : mod) : ''}`,
+                detail: rollsSummary,
+                total,
+                isCrit20: safeSides === 20 && chosen === 20,
+                isFumble1: safeSides === 20 && chosen === 1,
+                timeLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            appendDiceHistoryEntry(entry, true);
+        }
+        window.rollDice = rollDice;
+
+        function appendDiceHistoryEntry(entry, broadcast) {
+            if (!entry) return;
+            state.diceHistory.unshift(entry);
+            state.diceHistory = state.diceHistory.slice(0, 50);
+            appendChatMessage({
+                id: 'chat_' + entry.id,
+                kind: 'dice',
+                sender: entry.actor,
+                formula: entry.formula,
+                detail: entry.detail,
+                total: entry.total,
+                isCrit20: entry.isCrit20,
+                isFumble1: entry.isFumble1,
+                timeLabel: entry.timeLabel
+            }, false);
+            renderDiceUI();
+            if (broadcast) {
+                broadcastRoomMessage({ type: 'DICE_ROLL', entry });
+            }
+        }
+
+        function clearDiceLog() {
+            state.diceHistory = [];
+            state.chatMessages = state.chatMessages.filter(m => m.kind !== 'dice');
+            renderDiceUI();
+            renderChatAndDiceFeed();
+        }
+        window.clearDiceLog = clearDiceLog;
+
+        function clearChatAndDiceLog() {
+            state.diceHistory = [];
+            state.chatMessages = [];
+            renderDiceUI();
+            renderChatAndDiceFeed();
+        }
+        window.clearChatAndDiceLog = clearChatAndDiceLog;
+
+        function sendChatMessage(event) {
+            if (event) event.preventDefault();
+            const input = document.getElementById('chatMessageInput');
+            const text = (input?.value || '').trim();
+            if (!text) return;
+
+            const msg = {
+                id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                kind: 'chat',
+                sender: state.localPlayerName || 'Giocatore',
+                text,
+                timeLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            if (input) input.value = '';
+            appendChatMessage(msg, true);
+        }
+        window.sendChatMessage = sendChatMessage;
+
+        /* ==================== SPOSTAMENTO & RIDIMENSIONAMENTO CHAT CON MOUSE ==================== */
+        const chatBoxDrag = {
+            active: false,
+            offsetX: 0,
+            offsetY: 0
+        };
+
+        function resetChatBoxPositionAndSize() {
+            const box = document.getElementById('chatFloatingBox');
+            if (!box) return;
+            box.style.top = '72px';
+            box.style.bottom = '';
+            if (window.innerWidth < 1024) {
+                box.style.left = '38px';
+                box.style.width = `${Math.max(220, window.innerWidth - 50)}px`;
+                box.style.height = '250px';
+            } else {
+                box.style.left = '68px';
+                box.style.width = '310px';
+                box.style.height = '360px';
+            }
+            setChatBoxOpacity(95);
+            showToast('Posizione, dimensione e trasparenza della chat ripristinate', 'info');
+        }
+        window.resetChatBoxPositionAndSize = resetChatBoxPositionAndSize;
+
+        function setChatBoxOpacity(alphaPercent) {
+            const box = document.getElementById('chatFloatingBox');
+            const slider = document.getElementById('chatOpacitySlider');
+            const label = document.getElementById('chatOpacityValue');
+            const clampedAlpha = Math.min(100, Math.max(15, Number(alphaPercent) || 95));
+            const transparencyPct = Math.round(100 - clampedAlpha);
+
+            if (box) {
+                box.style.backgroundColor = 'rgba(2, 6, 23, 0.95)';
+                box.style.opacity = (clampedAlpha / 100).toFixed(2);
+            }
+            if (slider) {
+                slider.value = String(clampedAlpha);
+            }
+            if (label) {
+                label.textContent = `${transparencyPct}%`;
+            }
+        }
+        window.setChatBoxOpacity = setChatBoxOpacity;
+
+        function initChatBoxMouseInteractions() {
+            const box = document.getElementById('chatFloatingBox');
+            const handle = document.getElementById('chatDragHandle');
+            if (!box || !handle) return;
+
+            handle.addEventListener('pointerdown', (e) => {
+                if (e.button !== 0) return;
+                if (e.target && e.target.closest('button')) return;
+                const rect = box.getBoundingClientRect();
+                chatBoxDrag.active = true;
+                chatBoxDrag.offsetX = e.clientX - rect.left;
+                chatBoxDrag.offsetY = e.clientY - rect.top;
+                box.style.left = `${rect.left}px`;
+                box.style.top = `${rect.top}px`;
+                box.style.bottom = 'auto';
+                e.preventDefault();
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!chatBoxDrag.active) return;
+                const rect = box.getBoundingClientRect();
+                const maxLeft = Math.max(0, window.innerWidth - rect.width);
+                const maxTop = Math.max(56, window.innerHeight - rect.height);
+                const nextLeft = Math.min(Math.max(0, e.clientX - chatBoxDrag.offsetX), maxLeft);
+                const nextTop = Math.min(Math.max(56, e.clientY - chatBoxDrag.offsetY), maxTop);
+                box.style.left = `${nextLeft}px`;
+                box.style.top = `${nextTop}px`;
+            });
+
+            window.addEventListener('pointerup', () => {
+                chatBoxDrag.active = false;
+            });
+        }
+
+        function appendChatMessage(msg, broadcast) {
+            if (!msg) return;
+            if (state.chatMessages.some(m => m.id === msg.id)) {
+                renderChatAndDiceFeed();
+                return;
+            }
+            state.chatMessages.push(msg);
+            state.chatMessages = state.chatMessages.slice(-80);
+            renderChatAndDiceFeed();
+            if (broadcast) {
+                broadcastRoomMessage({ type: 'CHAT_MSG', message: msg });
+            }
+        }
+
+        function renderChatAndDiceFeed() {
+            const feed = document.getElementById('chatAndDiceFeed');
+            if (!feed) return;
+            feed.innerHTML = '';
+
+            if (state.chatMessages.length === 0) {
+                feed.innerHTML = '<div class="text-[11px] text-slate-500">Nessun messaggio o tiro di dado registrato.</div>';
+                return;
+            }
+
+            state.chatMessages.forEach(item => {
+                const row = document.createElement('div');
+                if (item.kind === 'dice') {
+                    const totalColor = item.isCrit20
+                        ? 'text-emerald-400'
+                        : (item.isFumble1 ? 'text-rose-400' : 'text-amber-300');
+                    row.className = 'rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px]';
+                    row.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-amber-300"><i class="fa-solid fa-dice-d20 mr-1"></i>${escapeHtml(item.sender)}</span>
+                            <span class="text-[10px] text-slate-400">${escapeHtml(item.timeLabel || '')}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 mt-0.5">
+                            <span class="text-slate-200 font-mono truncate">${escapeHtml(item.formula)} ${escapeHtml(item.detail)}</span>
+                            <span class="font-mono font-bold text-sm ${totalColor} shrink-0">${item.total}</span>
+                        </div>
+                    `;
+                } else {
+                    row.className = 'rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-[11px]';
+                    row.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-semibold text-sky-300">${escapeHtml(item.sender)}</span>
+                            <span class="text-[10px] text-slate-500">${escapeHtml(item.timeLabel || '')}</span>
+                        </div>
+                        <div class="text-slate-200 mt-0.5 break-words">${escapeHtml(item.text)}</div>
+                    `;
+                }
+                feed.appendChild(row);
+            });
+
+            feed.scrollTop = feed.scrollHeight;
+        }
+
+        function renderDiceUI() {
+            const box = document.getElementById('lastDiceResultBox');
+            const latest = state.diceHistory[0];
+
+            if (box) {
+                if (!latest) {
+                    box.innerHTML = `
+                        <div class="text-[11px] text-slate-400">Nessun tiro ancora effettuato</div>
+                        <div class="text-base font-bold font-mono text-amber-300">—</div>
+                    `;
+                } else {
+                    const accent = latest.isCrit20
+                        ? 'text-emerald-400'
+                        : (latest.isFumble1 ? 'text-rose-400' : 'text-amber-300');
+                    const tag = latest.isCrit20
+                        ? ' • CRITICO!'
+                        : (latest.isFumble1 ? ' • FALLIMENTO CRITICO!' : '');
+                    box.innerHTML = `
+                        <div class="text-[11px] text-slate-400 truncate">${escapeHtml(latest.actor)} • ${escapeHtml(latest.formula)}${tag}</div>
+                        <div class="text-lg font-bold font-mono ${accent}">${latest.total}</div>
+                        <div class="text-[11px] font-mono text-slate-300">${escapeHtml(latest.detail)}</div>
+                    `;
+                }
+            }
+        }
+
+        function handleCanvasPointerUp() {
+            if (state.drawingWallStart && state.drawingWallCurrent) {
+                const a = state.drawingWallStart;
+                const b = state.drawingWallCurrent;
+                if (a.vx !== b.vx || a.vy !== b.vy) {
+                    state.walls.push({
+                        c1: a.vx,
+                        r1: a.vy,
+                        c2: b.vx,
+                        r2: b.vy,
+                        kind: state.activeTool === 'door' ? 'door' : 'wall',
+                        isOpen: false
+                    });
+                    commitActiveScenarioState(true);
+                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                }
+            }
+            state.drawingWallStart = null;
+            state.drawingWallCurrent = null;
+            state.draggingTokenId = null;
+            state.panningCanvas = false;
+            drawCanvas();
+        }
+
+        function getBaseCellSize() {
+            const canvas = document.getElementById('vttCanvas');
+            if (!canvas) return 44;
+            const byW = Math.floor((canvas.width - 40) / Math.max(1, state.cols));
+            const byH = Math.floor((canvas.height - 40) / Math.max(1, state.rows));
+            return Math.max(24, Math.min(72, Math.min(byW, byH) || 44));
+        }
+
+        function screenToGrid(clientX, clientY) {
+            const canvas = document.getElementById('vttCanvas');
+            if (!canvas) return { col: 0, row: 0, vx: 0, vy: 0 };
+            const rect = canvas.getBoundingClientRect();
+            const sx = clientX - rect.left - state.panX;
+            const sy = clientY - rect.top - state.panY;
+            const cell = getBaseCellSize() * state.zoom;
+            const vx = Math.min(Math.max(0, Math.round(sx / cell)), state.cols);
+            const vy = Math.min(Math.max(0, Math.round(sy / cell)), state.rows);
+            const col = Math.min(Math.max(0, Math.floor(sx / cell)), state.cols - 1);
+            const row = Math.min(Math.max(0, Math.floor(sy / cell)), state.rows - 1);
+            return { col, row, vx, vy };
+        }
+
+        function findDoorNear(vx, vy) {
+            for (const w of state.walls) {
+                if (w.kind !== 'door') continue;
+                const midX = (w.c1 + w.c2) / 2;
+                const midY = (w.r1 + w.r2) / 2;
+                if (Math.hypot(vx - midX, vy - midY) <= 1.15) {
+                    return w;
+                }
+            }
+            return null;
+        }
+
+        function findWallOrDoorIndexNear(vx, vy) {
+            for (let i = state.walls.length - 1; i >= 0; i--) {
+                const w = state.walls[i];
+                const dx = w.c2 - w.c1;
+                const dy = w.r2 - w.r1;
+                const lenSq = dx * dx + dy * dy || 1;
+                const t = Math.min(1, Math.max(0, ((vx - w.c1) * dx + (vy - w.r1) * dy) / lenSq));
+                const projX = w.c1 + t * dx;
+                const projY = w.r1 + t * dy;
+                if (Math.hypot(vx - projX, vy - projY) <= 0.75) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        function handleCanvasPointerDown(e) {
+            const pos = screenToGrid(e.clientX, e.clientY);
+
+            if (e.button === 1 || e.shiftKey) {
+                state.panningCanvas = true;
+                state.panStartX = e.clientX - state.panX;
+                state.panStartY = e.clientY - state.panY;
+                return;
+            }
+
+            if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                if (state.activeTool === 'wall' || state.activeTool === 'door') {
+                    state.drawingWallStart = { vx: pos.vx, vy: pos.vy };
+                    state.drawingWallCurrent = { vx: pos.vx, vy: pos.vy };
+                    drawCanvas();
+                    return;
+                }
+                if (state.activeTool === 'erase') {
+                    const idx = findWallOrDoorIndexNear(pos.vx, pos.vy);
+                    if (idx >= 0) {
+                        state.walls.splice(idx, 1);
+                        commitActiveScenarioState(true);
+                        drawCanvas();
+                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                    }
+                    return;
+                }
+            }
+
+            // Controllo se si clicca una porta in modalità seleziona (DM)
+            if (state.role === 'DM' && !state.joinedViaRoomCode && state.activeTool === 'select') {
+                const clickedTok = state.tokens.find(t => t.col === pos.col && t.row === pos.row);
+                if (!clickedTok) {
+                    const door = findDoorNear(pos.vx, pos.vy);
+                    if (door) {
+                        door.isOpen = !door.isOpen;
+                        commitActiveScenarioState(true);
+                        drawCanvas();
+                        broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
+                        showToast(door.isOpen ? 'Porta aperta' : 'Porta chiusa', 'info');
+                        return;
+                    }
+                }
+            }
+
+            // Selezione o trascinamento pedina
+            const hitToken = [...state.tokens].reverse().find(t => t.col === pos.col && t.row === pos.row);
+            if (hitToken) {
+                state.selectedTokenId = hitToken.id;
+                updateSelectedTokenBar();
+                if (canControlToken(hitToken)) {
+                    state.draggingTokenId = hitToken.id;
+                    state.dragLastCol = pos.col;
+                    state.dragLastRow = pos.row;
+                } else {
+                    showToast('Puoi muovere solo la tua pedina', 'error');
+                }
+                drawCanvas();
+                return;
+            }
+
+            state.selectedTokenId = null;
+            updateSelectedTokenBar();
+            if (state.activeTool === 'select') {
+                state.panningCanvas = true;
+                state.panStartX = e.clientX - state.panX;
+                state.panStartY = e.clientY - state.panY;
+            }
+            drawCanvas();
+        }
+
+        function handleCanvasPointerMove(e) {
+            if (state.panningCanvas) {
+                state.panX = e.clientX - state.panStartX;
+                state.panY = e.clientY - state.panStartY;
+                drawCanvas();
+                return;
+            }
+
+            if (state.drawingWallStart) {
+                const pos = screenToGrid(e.clientX, e.clientY);
+                state.drawingWallCurrent = { vx: pos.vx, vy: pos.vy };
+                drawCanvas();
+                return;
+            }
+
+            if (state.draggingTokenId) {
+                const tok = state.tokens.find(t => t.id === state.draggingTokenId);
+                if (!tok || !canControlToken(tok)) return;
+                const pos = screenToGrid(e.clientX, e.clientY);
+                if (pos.col !== state.dragLastCol || pos.row !== state.dragLastRow) {
+                    state.dragLastCol = pos.col;
+                    state.dragLastRow = pos.row;
+                    const moved = stepTokenTowardTarget(tok, pos.col, pos.row);
+                    if (moved) {
+                        commitActiveScenarioState(true);
+                        drawCanvas();
+                        broadcastRoomMessage({
+                            type: 'TOKEN_MOVE',
+                            tokenId: tok.id,
+                            col: tok.col,
+                            row: tok.row
+                        });
+                    }
+                }
+            }
+        }
+
+        function changeZoom(delta) {
+            state.zoom = Math.min(2.5, Math.max(0.45, Number((state.zoom + delta).toFixed(2))));
+            const lbl = document.getElementById('zoomLabel');
+            if (lbl) lbl.textContent = `${Math.round(state.zoom * 100)}%`;
+            drawCanvas();
+        }
+
+        function resetView() {
+            state.zoom = 1;
+            state.panX = 0;
+            state.panY = 0;
+            const lbl = document.getElementById('zoomLabel');
+            if (lbl) lbl.textContent = '100%';
+            drawCanvas();
+        }
+
+        function resizeCanvasToContainer() {
+            const canvas = document.getElementById('vttCanvas');
+            if (!canvas || !canvas.parentElement) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                canvas.width = Math.floor(rect.width);
+                canvas.height = Math.floor(rect.height);
+                drawCanvas();
+            }
+        }
+
+        function drawCanvas() {
+            const canvas = document.getElementById('vttCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#060911';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const cell = getBaseCellSize() * state.zoom;
+            const boardW = state.cols * cell;
+            const boardH = state.rows * cell;
+
+            ctx.save();
+            ctx.translate(state.panX, state.panY);
+
+            // Sfondo scenario
+            ctx.fillStyle = state.bgColor || '#111827';
+            ctx.fillRect(0, 0, boardW, boardH);
+
+            const bgImg = getBgImage(state.bgImageUrl);
+            if (bgImg) {
+                ctx.drawImage(bgImg, 0, 0, boardW, boardH);
+            }
+
+            // Griglia
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+            ctx.lineWidth = 1;
+            for (let c = 0; c <= state.cols; c++) {
+                const x = c * cell;
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, boardH);
+                ctx.stroke();
+            }
+            for (let r = 0; r <= state.rows; r++) {
+                const y = r * cell;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(boardW, y);
+                ctx.stroke();
+            }
+
+            // Muri e Porte fisici
+            state.walls.forEach(w => {
+                const x1 = w.c1 * cell;
+                const y1 = w.r1 * cell;
+                const x2 = w.c2 * cell;
+                const y2 = w.r2 * cell;
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                if (w.kind === 'door') {
+                    ctx.strokeStyle = w.isOpen ? '#34d399' : '#fbbf24';
+                    ctx.lineWidth = Math.max(4, cell * 0.14);
+                    if (w.isOpen) ctx.setLineDash([cell * 0.2, cell * 0.2]);
+                } else {
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.lineWidth = Math.max(5, cell * 0.16);
+                }
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // Anteprima muro/porta durante il trascinamento
+            if (state.drawingWallStart && state.drawingWallCurrent) {
+                ctx.save();
+                ctx.strokeStyle = state.activeTool === 'door' ? '#fbbf24' : '#38bdf8';
+                ctx.lineWidth = Math.max(4, cell * 0.14);
+                ctx.setLineDash([6, 4]);
+                ctx.beginPath();
+                ctx.moveTo(state.drawingWallStart.vx * cell, state.drawingWallStart.vy * cell);
+                ctx.lineTo(state.drawingWallCurrent.vx * cell, state.drawingWallCurrent.vy * cell);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Pedine
+            state.tokens.forEach((t, idx) => {
+                const cx = (t.col + 0.5) * cell;
+                const cy = (t.row + 0.5) * cell;
+                const rad = cell * 0.38;
+                const isSelected = t.id === state.selectedTokenId;
+                const isTurn = idx === state.turnIndex;
+
+                ctx.save();
+                if (isSelected || isTurn) {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, rad + cell * 0.08, 0, Math.PI * 2);
+                    ctx.strokeStyle = isSelected ? '#fbbf24' : '#38bdf8';
+                    ctx.lineWidth = Math.max(2, cell * 0.06);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = t.color || '#38bdf8';
+                ctx.beginPath();
+                if (t.shape === 'square') {
+                    ctx.roundRect(cx - rad, cy - rad, rad * 2, rad * 2, rad * 0.25);
+                } else if (t.shape === 'diamond') {
+                    ctx.moveTo(cx, cy - rad * 1.15);
+                    ctx.lineTo(cx + rad * 1.15, cy);
+                    ctx.lineTo(cx, cy + rad * 1.15);
+                    ctx.lineTo(cx - rad * 1.15, cy);
+                    ctx.closePath();
+                } else {
+                    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+                }
+                ctx.fill();
+
+                const initials = String(t.name || 'P').trim().slice(0, 2).toUpperCase();
+                ctx.fillStyle = '#090d16';
+                ctx.font = `bold ${Math.max(10, Math.floor(rad * 0.72))}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(initials, cx, cy);
+
+                // Etichetta nome
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = `600 ${Math.max(10, Math.floor(cell * 0.22))}px Inter, sans-serif`;
+                ctx.fillText(t.name, cx, cy + rad + cell * 0.2);
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        /* ==================== INIZIALIZZAZIONE ==================== */
+        window.addEventListener('resize', resizeCanvasToContainer);
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+                pasteClipboardToken();
+            } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                const tag = document.activeElement?.tagName;
+                if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+                    deleteSelectedToken();
+                }
+            }
+        });
+
+        window.onload = function () {
+            loadPreferences();
+            updateLobbyRoomCodeDisplay();
+            renderLobbyScenariosUI();
+            renderDiceUI();
+            renderChatAndDiceFeed();
+            initChatBoxMouseInteractions();
+            setChatBoxOpacity(95);
+            const canvas = document.getElementById('vttCanvas');
+            if (canvas) {
+                canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+                window.addEventListener('pointermove', handleCanvasPointerMove);
+                window.addEventListener('pointerup', handleCanvasPointerUp);
+                canvas.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    changeZoom(e.deltaY < 0 ? 0.1 : -0.1);
+                }, { passive: false });
+            }
+        };
+    </script>
+</body>
+</html>
