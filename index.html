@@ -267,6 +267,10 @@
                         <button type="button" onclick="copyActiveRoomCode()" class="text-slate-400 hover:text-amber-300" title="Copia Codice Stanza">
                             <i class="fa-regular fa-copy"></i>
                         </button>
+                        <span id="networkStatusBadge" class="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                            <span id="networkStatusDot" class="h-1.5 w-1.5 rounded-full bg-amber-400"></span>
+                            <span id="networkStatusText">In attesa</span>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -765,18 +769,29 @@
         let peerInstance = null;
         const peerConnections = new Map();
         let hostConnection = null;
+        let joinRetryInterval = null;
 
-        function getBgImage(url) {
-            if (!url) return null;
-            if (bgImageCache.has(url)) {
-                const entry = bgImageCache.get(url);
-                return entry.complete && entry.naturalWidth > 0 ? entry : null;
+        function updateNetworkStatus(label, status = 'connecting') {
+            const dot = document.getElementById('networkStatusDot');
+            const text = document.getElementById('networkStatusText');
+            if (text) text.textContent = label;
+            if (dot) {
+                dot.className = 'h-1.5 w-1.5 rounded-full ' + (
+                    status === 'online' ? 'bg-emerald-400' :
+                    status === 'error' ? 'bg-rose-400' :
+                    'bg-amber-400 animate-pulse'
+                );
             }
-            const img = new Image();
-            img.onload = () => drawCanvas();
-            img.src = url;
-            bgImageCache.set(url, img);
-            return null;
+        }
+
+        function savePreferences() {
+            try {
+                localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
+                    roomCode: state.roomCode,
+                    activeCampaign: state.activeCampaign,
+                    activeScenarioIndex: state.activeScenarioIndex
+                }));
+            } catch (_) {}
         }
 
         function loadPreferences() {
@@ -784,30 +799,36 @@
                 const raw = localStorage.getItem(STORAGE_KEY_PREFS);
                 if (!raw) return;
                 const prefs = JSON.parse(raw);
-                if (prefs.roomCode) state.roomCode = sanitizeRoomCode(prefs.roomCode) || generateShortRoomCode();
-                if (prefs.activeCampaign) state.activeCampaign = prefs.activeCampaign;
+                if (prefs.roomCode) state.roomCode = sanitizeRoomCode(prefs.roomCode) || state.roomCode;
+                if (prefs.activeCampaign) {
+                    state.activeCampaign = String(prefs.activeCampaign);
+                    const campInp = document.getElementById('campaignNameInput');
+                    if (campInp) campInp.value = state.activeCampaign;
+                }
+                if (typeof prefs.activeScenarioIndex === 'number') {
+                    state.activeScenarioIndex = Math.min(Math.max(0, prefs.activeScenarioIndex), Math.max(0, state.scenarios.length - 1));
+                }
             } catch (_) {}
         }
 
-        function savePreferences() {
-            try {
-                localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
-                    roomCode: state.roomCode,
-                    activeCampaign: state.activeCampaign
-                }));
-            } catch (_) {}
-        }
-
-        /* ==================== SINCRONIZZAZIONE ISTANZA SCENARIO ==================== */
         function updateGridSizeLabel() {
             const lbl = document.getElementById('gridSizeLabel');
-            if (lbl) {
-                lbl.textContent = `${state.cols}×${state.rows}`;
-            }
+            if (lbl) lbl.textContent = `${state.cols}×${state.rows}`;
             const bgColorInp = document.getElementById('mapBgColorInput');
-            if (bgColorInp) {
-                bgColorInp.value = state.bgColor || '#111827';
+            if (bgColorInp && state.bgColor) bgColorInp.value = state.bgColor;
+        }
+
+        function getBgImage(url) {
+            if (!url) return null;
+            if (bgImageCache.has(url)) {
+                const cached = bgImageCache.get(url);
+                return cached && cached.complete && cached.naturalWidth > 0 ? cached : null;
             }
+            const img = new Image();
+            img.onload = () => drawCanvas();
+            img.src = url;
+            bgImageCache.set(url, img);
+            return null;
         }
 
         function setMapBgColor(color) {
@@ -1489,10 +1510,26 @@
             return 'aethertable-vtt-room-' + sanitizeRoomCode(code);
         }
 
+        function getPeerJsConfig() {
+            return {
+                debug: 0,
+                config: {
+                    iceServers: [
+                        { urls: 'stun:stun.l.google.com:19302' },
+                        { urls: 'stun:stun1.l.google.com:19302' },
+                        { urls: 'stun:stun2.l.google.com:19302' },
+                        { urls: 'stun:global.stun.twilio.com:3478' }
+                    ]
+                }
+            };
+        }
+
         function setupRoomSyncChannel() {
             teardownRoomSyncChannel();
             const code = sanitizeRoomCode(state.roomCode);
             if (!code) return;
+
+            updateNetworkStatus('Connessione...', 'connecting');
 
             try {
                 if ('BroadcastChannel' in window) {
@@ -1504,6 +1541,7 @@
             } catch (_) {}
 
             if (typeof Peer === 'undefined') {
+                updateNetworkStatus('Solo locale', 'error');
                 showToast('Libreria rete P2P non disponibile: attiva solo sincronizzazione locale', 'error');
                 return;
             }
@@ -1512,10 +1550,11 @@
             const peerId = isHost ? getHostPeerId(code) : undefined;
 
             try {
-                peerInstance = peerId ? new Peer(peerId) : new Peer();
+                peerInstance = peerId ? new Peer(peerId, getPeerJsConfig()) : new Peer(getPeerJsConfig());
 
                 peerInstance.on('open', () => {
                     if (isHost) {
+                        updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
                         showToast(`Stanza online attiva (${code})`, 'success');
                     } else {
                         connectToHostPeer(code);
@@ -1524,18 +1563,28 @@
 
                 peerInstance.on('connection', (conn) => {
                     if (!conn) return;
-                    conn.on('open', () => {
+                    const registerIncomingConn = () => {
                         peerConnections.set(conn.peer, conn);
                         if (isHost) {
-                            conn.send({
-                                type: 'FULL_SYNC',
-                                payload: buildRoomSyncSnapshot(),
-                                senderId: state.clientId,
-                                roomCode: code,
-                                timestamp: Date.now()
-                            });
+                            updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
+                            try {
+                                conn.send({
+                                    type: 'FULL_SYNC',
+                                    payload: buildRoomSyncSnapshot(),
+                                    senderId: state.clientId,
+                                    roomCode: code,
+                                    timestamp: Date.now()
+                                });
+                            } catch (_) {}
                         }
-                    });
+                    };
+
+                    if (conn.open) {
+                        registerIncomingConn();
+                    } else {
+                        conn.on('open', registerIncomingConn);
+                    }
+
                     conn.on('data', (data) => {
                         if (data) {
                             handleIncomingRoomMessage(data);
@@ -1546,34 +1595,67 @@
                     });
                     conn.on('close', () => {
                         peerConnections.delete(conn.peer);
+                        if (isHost) {
+                            updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
+                        }
                     });
                     conn.on('error', () => {
                         peerConnections.delete(conn.peer);
+                        if (isHost) {
+                            updateNetworkStatus(`Host Online (${peerConnections.size})`, 'online');
+                        }
                     });
+                });
+
+                peerInstance.on('disconnected', () => {
+                    updateNetworkStatus('Riconnessione...', 'connecting');
+                    try { peerInstance.reconnect(); } catch (_) {}
                 });
 
                 peerInstance.on('error', (err) => {
                     if (err?.type === 'unavailable-id') {
+                        updateNetworkStatus('Codice occupato', 'error');
                         showToast('Codice stanza già in uso online: genera un nuovo codice', 'error');
                     } else if (err?.type === 'peer-unavailable') {
+                        updateNetworkStatus('DM non trovato', 'error');
                         showToast('Stanza non trovata online: verifica che il DM abbia avviato la partita', 'error');
+                    } else {
+                        updateNetworkStatus('Errore rete', 'error');
                     }
                 });
-            } catch (_) {}
+            } catch (_) {
+                updateNetworkStatus('Errore P2P', 'error');
+            }
         }
 
         function connectToHostPeer(code) {
             if (!peerInstance || peerInstance.destroyed) return;
             const hostId = getHostPeerId(code);
-            const conn = peerInstance.connect(hostId, { reliable: true });
+            updateNetworkStatus('Cerco DM...', 'connecting');
+            const conn = peerInstance.connect(hostId, { reliable: true, serialization: 'json' });
             hostConnection = conn;
 
-            conn.on('open', () => {
+            const onClientConnected = () => {
+                updateNetworkStatus('Connesso al DM', 'online');
                 showToast(`Connesso online al Dungeon Master (Stanza ${code})`, 'success');
                 if (state.pendingPlayerJoinPayload) {
                     broadcastRoomMessage(state.pendingPlayerJoinPayload);
+                    clearInterval(joinRetryInterval);
+                    joinRetryInterval = setInterval(() => {
+                        if (hostConnection && hostConnection.open && state.pendingPlayerJoinPayload) {
+                            broadcastRoomMessage(state.pendingPlayerJoinPayload);
+                        } else {
+                            clearInterval(joinRetryInterval);
+                        }
+                    }, 2000);
                 }
-            });
+            };
+
+            if (conn.open) {
+                onClientConnected();
+            } else {
+                conn.on('open', onClientConnected);
+            }
 
             conn.on('data', (data) => {
                 if (data) handleIncomingRoomMessage(data);
@@ -1581,7 +1663,13 @@
 
             conn.on('close', () => {
                 hostConnection = null;
+                clearInterval(joinRetryInterval);
+                updateNetworkStatus('Disconnesso dal DM', 'error');
                 showToast('Connessione con il Dungeon Master interrotta', 'error');
+            });
+
+            conn.on('error', () => {
+                updateNetworkStatus('Errore connessione', 'error');
             });
         }
 
@@ -1594,6 +1682,8 @@
         }
 
         function teardownRoomSyncChannel() {
+            clearInterval(joinRetryInterval);
+            joinRetryInterval = null;
             if (roomBroadcastChannel) {
                 try { roomBroadcastChannel.close(); } catch (_) {}
                 roomBroadcastChannel = null;
@@ -1675,17 +1765,29 @@
                     updateRosterCounters();
                 }
             } else if (msg.type === 'PLAYER_JOIN') {
+                let changed = false;
                 if (msg.participant) {
+                    const beforeCount = state.participants.length;
                     ensurePlayerJoined(msg.participant.name, true);
+                    if (state.participants.length !== beforeCount) changed = true;
                     updateRosterCounters();
                 }
-                if (msg.heroToken && !state.tokens.some(t => t.id === msg.heroToken.id)) {
-                    state.tokens.push(msg.heroToken);
+                if (msg.heroToken) {
+                    const existingIdx = state.tokens.findIndex(t => t.id === msg.heroToken.id);
+                    if (existingIdx < 0) {
+                        state.tokens.push(msg.heroToken);
+                        changed = true;
+                    } else {
+                        state.tokens[existingIdx] = { ...state.tokens[existingIdx], ...msg.heroToken };
+                    }
                     commitActiveScenarioState(true);
                     renderInitiativeList();
                     drawCanvas();
                 }
                 if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                    if (changed && msg.participant?.name) {
+                        showToast(`${msg.participant.name} è entrato nella stanza`, 'success');
+                    }
                     broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 }
             } else if (msg.type === 'TOKEN_MOVE' && msg.tokenId) {
@@ -1695,6 +1797,12 @@
                     tok.row = Number(msg.row);
                     commitActiveScenarioState(true);
                     drawCanvas();
+                } else if (state.role !== 'DM') {
+                    broadcastRoomMessage({ type: 'REQUEST_FULL_SYNC' });
+                }
+            } else if (msg.type === 'REQUEST_FULL_SYNC') {
+                if (state.role === 'DM' && !state.joinedViaRoomCode) {
+                    broadcastRoomMessage({ type: 'FULL_SYNC', payload: buildRoomSyncSnapshot() });
                 }
             } else if (msg.type === 'DICE_ROLL' && msg.entry) {
                 appendDiceHistoryEntry(msg.entry, false);
